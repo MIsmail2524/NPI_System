@@ -26,6 +26,15 @@
 9. **Customer app:** needed for launch at your own shop, or only before selling to others?
 10. **Product name/branding:** keep "NPI System" or another name?
 
+## Owner answers (2026-12-19)
+- Sells on **both** credit (udhaar) and installments (qist). Shop sells hardware, but the system must stay product-agnostic.
+- Candela data available as **both CSV and SQL**.
+- Q3 answered "no" — needs clarification (fixed installments / late fees / guarantors).
+- Shop will have a separate WhatsApp number; **notification recipients must be configurable per tenant** (shop, owner, others, per event type).
+- Hosting: decide later.
+- Attendance: **fingerprint device** (model to confirm).
+- Still open: Q4 (staff/agents/branches, agent printers), Q8 (printers), Q9 (customer app at launch), Q10 (name), ADR approvals.
+
 ## Decisions log (short)
 | Date | Decision | Where |
 |---|---|---|
