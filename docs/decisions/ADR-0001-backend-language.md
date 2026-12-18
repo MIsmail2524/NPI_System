@@ -1,6 +1,6 @@
 # ADR-0001: Backend language — Rust (Axum + SQLx)
 
-- Status: **Proposed** (awaiting owner approval)
+- Status: **Accepted** (2026-12-19, owner approved standard defaults)
 - Date: 2026-12-19
 
 ## Context

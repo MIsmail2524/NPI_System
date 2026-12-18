@@ -1,6 +1,6 @@
 # ADR-0002: Sync strategy — custom outbox + cursor-based delta sync
 
-- Status: **Proposed** (awaiting owner approval)
+- Status: **Accepted** (2026-12-19, owner approved standard defaults)
 - Date: 2026-12-19
 
 ## Decision
