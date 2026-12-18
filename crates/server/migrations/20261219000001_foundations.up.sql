@@ -1,0 +1,39 @@
+-- Foundations: application role, tenant context helper, tenants table.
+--
+-- The API connects as `npi_app`, which is NOT the table owner, so row-level
+-- security always applies to it. Each transaction sets the tenant with
+--   SELECT set_config('app.tenant_id', '<uuid>', true);
+-- When the setting is missing, app_current_tenant() is NULL and every
+-- tenant-scoped policy matches no rows (fail closed).
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'npi_app') THEN
+        CREATE ROLE npi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+    END IF;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION app_current_tenant() RETURNS uuid
+    LANGUAGE sql STABLE
+AS $$
+    SELECT NULLIF(current_setting('app.tenant_id', true), '')::uuid
+$$;
+
+CREATE TABLE tenants (
+    id          uuid PRIMARY KEY,
+    name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    timezone    text NOT NULL DEFAULT 'Asia/Karachi',
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON tenants
+    USING (id = app_current_tenant())
+    WITH CHECK (id = app_current_tenant());
+
+GRANT USAGE ON SCHEMA public TO npi_app;
+GRANT SELECT, UPDATE ON tenants TO npi_app;
+GRANT EXECUTE ON FUNCTION app_current_tenant() TO npi_app;
