@@ -1,0 +1,34 @@
+# Personal notes
+prompt.txt
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Data — never commit real data or dumps
+*.sql.gz
+*.dump
+*.bak
+*.db
+*.sqlite
+*.sqlite3
+/data/
+/backups/
+
+# Build output
+target/
+node_modules/
+dist/
+build/
+.dart_tool/
+.flutter-plugins*
+coverage/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+*.log
