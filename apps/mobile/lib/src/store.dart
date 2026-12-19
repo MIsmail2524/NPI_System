@@ -49,10 +49,17 @@ class Store {
          item TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', reason TEXT)''',
   ];
 
-  static Future<Store> open(DatabaseFactory factory, String path) async {
+  /// [singleInstance] false gives a fresh database per call (tests use it
+  /// with an in-memory path; sqflite otherwise shares one instance per path).
+  static Future<Store> open(
+    DatabaseFactory factory,
+    String path, {
+    bool singleInstance = true,
+  }) async {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
+        singleInstance: singleInstance,
         version: 1,
         onCreate: (db, _) async {
           for (final sql in _schema) {

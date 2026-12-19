@@ -9,7 +9,11 @@ void main() {
   testWidgets('shows the login screen', (tester) async {
     sqfliteFfiInit();
     final store = await tester.runAsync(
-      () => Store.open(databaseFactoryFfi, inMemoryDatabasePath),
+      () => Store.open(
+        databaseFactoryFfi,
+        inMemoryDatabasePath,
+        singleInstance: false,
+      ),
     );
     final recovery = Recovery(
       store!,

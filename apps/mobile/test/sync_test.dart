@@ -118,7 +118,11 @@ class FakeServer {
 
 Future<(Recovery, FakeServer)> setup() async {
   sqfliteFfiInit();
-  final store = await Store.open(databaseFactoryFfi, inMemoryDatabasePath);
+  final store = await Store.open(
+    databaseFactoryFfi,
+    inMemoryDatabasePath,
+    singleInstance: false,
+  );
   final server = FakeServer();
   // Shop has already assigned one customer who owes Rs 5,000.
   server.addChange('customer_upsert', {
