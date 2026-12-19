@@ -106,7 +106,7 @@ pub fn price_entry(parts: &[Entered<'_>], base_price: Paisa) -> CoreResult<(Qty,
 /// unit → `"2 dz 5 pc"`. Negative quantities keep a leading minus.
 pub fn format_mixed(qty: Qty, packs: &[(&str, u32)], base_label: &str) -> String {
     let mut sorted: Vec<_> = packs.iter().filter(|(_, f)| *f > 1).collect();
-    sorted.sort_by(|a, b| b.1.cmp(&a.1));
+    sorted.sort_by_key(|(_, factor)| std::cmp::Reverse(*factor));
     let sign = if qty.0 < 0 { "-" } else { "" };
     let mut rest = qty.0.unsigned_abs();
     let mut parts = Vec::new();
