@@ -6,8 +6,8 @@ use axum::Json;
 use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
-use npi_core::schedule::Due;
-use npi_core::sync::{ItemStatus, Mutation, OrderData, OrderLine, PushItem};
+use retailos_core::schedule::Due;
+use retailos_core::sync::{ItemStatus, Mutation, OrderData, OrderLine, PushItem};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
@@ -37,7 +37,7 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 }
 
 async fn as_app(conn: &mut PgConnection) -> sqlx::Result<()> {
-    sqlx::query("SET LOCAL ROLE npi_app")
+    sqlx::query("SET LOCAL ROLE retailos_app")
         .execute(conn)
         .await
         .map(|_| ())
@@ -320,7 +320,7 @@ pub async fn statement(
     let balance = crate::ledger::balance(
         &mut tx,
         me.tenant_id,
-        npi_core::ledger::Account::CustomerReceivable(me.customer_id),
+        retailos_core::ledger::Account::CustomerReceivable(me.customer_id),
     )
     .await?;
     let entries: Vec<StatementEntry> = sqlx::query_as(

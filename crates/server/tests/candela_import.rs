@@ -3,10 +3,10 @@
 
 use std::path::PathBuf;
 
-use npi_core::ledger::Account;
-use npi_server::admin::create_shop;
-use npi_server::candela::import_candela;
-use npi_server::ledger::{balance, balance_mismatches};
+use retailos_core::ledger::Account;
+use retailos_server::admin::create_shop;
+use retailos_server::candela::import_candela;
+use retailos_server::ledger::{balance, balance_mismatches};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -146,7 +146,7 @@ async fn dry_run_then_commit_then_rerun(db: PgPool) {
             .unwrap();
     assert_eq!(stock, [7, 120]);
 
-    let mut tx = npi_server::db::begin_tenant(&db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, tenant).await.unwrap();
     let opening = balance(&mut tx, tenant, Account::OpeningEquity)
         .await
         .unwrap();

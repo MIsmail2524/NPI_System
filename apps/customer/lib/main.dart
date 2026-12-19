@@ -4,9 +4,9 @@ import 'src/api.dart';
 import 'src/screens.dart';
 import 'src/secure_tokens.dart';
 
-/// API address, set at build time: --dart-define=NPI_API_URL=https://...
+/// API address, set at build time: --dart-define=RETAILOS_API_URL=https://...
 const apiUrl = String.fromEnvironment(
-  'NPI_API_URL',
+  'RETAILOS_API_URL',
   defaultValue: 'http://10.0.2.2:8080',
 );
 
@@ -21,7 +21,7 @@ class App extends StatelessWidget {
 
   final CustomerApi api;
   final bool signedIn;
-  static const title = 'NPI Customer';
+  static const title = 'RetailOS';
 
   @override
   Widget build(BuildContext context) {

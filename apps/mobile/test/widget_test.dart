@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:npi_recovery/main.dart';
-import 'package:npi_recovery/src/api.dart';
-import 'package:npi_recovery/src/store.dart';
-import 'package:npi_recovery/src/sync.dart';
+import 'package:retailos_recovery/main.dart';
+import 'package:retailos_recovery/src/api.dart';
+import 'package:retailos_recovery/src/store.dart';
+import 'package:retailos_recovery/src/sync.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {

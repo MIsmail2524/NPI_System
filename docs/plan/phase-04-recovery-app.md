@@ -6,7 +6,7 @@ Status: **In progress** (owner: "continue with phase 3, 4 using CI") · Branch: 
 Agents work a day of field recovery on a low-end Android phone with no signal for hours: see their customers and what each owes, collect payments, record visit outcomes and promises, and sync when signal returns — never losing or duplicating a payment.
 
 ## Design
-- **No money maths in Dart.** The server adds `delta` (effect on what the customer owes, from `npi-core`) to every pulled change. The app only adds integers. Payments it records itself have delta = −amount.
+- **No money maths in Dart.** The server adds `delta` (effect on what the customer owes, from `retailos-core`) to every pulled change. The app only adds integers. Payments it records itself have delta = −amount.
 - Local SQLite (`sqflite`), the same shape as the desktop store: customers (with balance), events, outbox, meta (cursor, tokens).
 - Same sync protocol as desktop (`docs/SYNC.md`): push outbox in batches, pull from cursor. Agents only receive their assigned customers (server-enforced).
 - Refresh token kept in Android Keystore via `flutter_secure_storage`; access token in memory.

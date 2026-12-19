@@ -2272,93 +2272,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
-name = "npi-client"
-version = "0.1.0"
-dependencies = [
- "axum",
- "npi-core",
- "npi-server",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "sqlx",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "npi-core"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "time",
- "uuid",
-]
-
-[[package]]
-name = "npi-desktop"
-version = "0.1.0"
-dependencies = [
- "npi-client",
- "npi-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "time",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "npi-server"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "base64 0.23.1",
- "csv",
- "dotenvy",
- "getrandom 0.4.4",
- "hmac",
- "http-body-util",
- "npi-core",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "sqlx",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "tracing-subscriber",
- "uuid",
-]
-
-[[package]]
-name = "npi-worker"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "dotenvy",
- "npi-server",
- "sqlx",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3123,6 +3036,93 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasm-streams",
  "web-sys",
+]
+
+[[package]]
+name = "retailos-client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "retailos-core",
+ "retailos-server",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "retailos-core"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "uuid",
+]
+
+[[package]]
+name = "retailos-desktop"
+version = "0.1.0"
+dependencies = [
+ "retailos-client",
+ "retailos-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "time",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "retailos-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "base64 0.23.1",
+ "csv",
+ "dotenvy",
+ "getrandom 0.4.4",
+ "hmac",
+ "http-body-util",
+ "reqwest",
+ "retailos-core",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "retailos-worker"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "dotenvy",
+ "retailos-server",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-//! Shared domain rules for NPI System: money, ledger, schedules and sync types.
+//! Shared domain rules for RetailOS: money, ledger, schedules and sync types.
 //!
 //! This crate performs no I/O so the exact same rules run on the server and in
 //! the desktop app.

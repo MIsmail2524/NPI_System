@@ -11,17 +11,17 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 - Growth features: stock in/out register (party, reference, running balance) and low-stock WhatsApp alerts; daily / weekly / 15-day / monthly recovery schedules with today's collection list (desktop and recovery app) and recovery summary per person and day; insights dashboard (best and non-selling products, low stock, stock value, top customers and debtors, inactive and new customers, sales by day); WhatsApp messages naming who collected a payment or placed an order, order-ready and day-close messages; automatic payment reminders; marketing campaigns to opted-in customers with STOP/START consent; follow-up tasks.
-- Real-data adjustments (from the verified Candela export): product catalog synced to devices with barcode/item-code lookup and pack units; append-only stock ledger; suppliers, purchases and supplier payments; card/bank payments and split bills; walk-in buyer name and phone; customer numbers, second phone, credit flag; credit limits enforced for cashiers; Candela CSV importer (`npi-server import-candela`).
+- Real-data adjustments (from the verified Candela export): product catalog synced to devices with barcode/item-code lookup and pack units; append-only stock ledger; suppliers, purchases and supplier payments; card/bank payments and split bills; walk-in buyer name and phone; customer numbers, second phone, credit flag; credit limits enforced for cashiers; Candela CSV importer (`retailos-server import-candela`).
 - Phase 8: plans and limits, shop suspension, staff and device management, platform admin API.
 - Phase 7: production compose (Caddy TLS, encrypted backups), release workflow, runbook, non-superuser parity test.
 - Phases 5–6: WhatsApp notifications and orders; customer app with WhatsApp-code sign-in; owner dashboard.
 - Auth (Phase 2): Argon2id login with lockout, devices with bill prefixes, rotating opaque tokens with reuse detection, roles, audit of logins; sync push/pull/stream.
-- Desktop MVP (Phase 3): `npi-client` offline store (SQLite + outbox + full-text customer search) and sync engine; Tauri commands; login, customers, statements, payments, billing and installment-sale screens; integer-only money parsing.
+- Desktop MVP (Phase 3): `retailos-client` offline store (SQLite + outbox + full-text customer search) and sync engine; Tauri commands; login, customers, statements, payments, billing and installment-sale screens; integer-only money parsing.
 - Recovery app (Phase 4): Flutter offline store and sync, customer list, statement, payment collection, visit outcomes and promises; server `visit` mutation; server-computed balance effect and customer on every change; agents limited to assigned customers.
-- Money core (`npi-core`): paisa money type with one rounding rule, pack units, double-entry ledger with reversals, posting rules, installment schedules with FIFO allocation and ageing (`docs/MONEY.md`).
+- Money core (`retailos-core`): paisa money type with one rounding rule, pack units, double-entry ledger with reversals, posting rules, installment schedules with FIFO allocation and ageing (`docs/MONEY.md`).
 - Database: tenant-scoped customers, products, ledger, balance cache, installment plans/dues/payments and audit log; row-level security on every table; append-only and balance checks enforced by PostgreSQL.
 - Server: tenant transactions, idempotent ledger writes, installment sale/payment/status.
-- Monorepo: Rust workspace (`npi-core`, `npi-server`, `npi-worker`, `npi-desktop`), Flutter recovery and customer apps.
+- Monorepo: Rust workspace (`retailos-core`, `retailos-server`, `retailos-worker`, `retailos-desktop`), Flutter recovery and customer apps.
 - API `GET /v1/health` with database check; first migration (tenants + row-level security helpers).
 - Local dev stack (Postgres 17, SeaweedFS S3), `.env.example`, Makefile.
 - CI: Rust fmt/clippy/tests with Postgres, cargo-deny, cargo-audit, desktop typecheck/build/audit, Windows compile check, Flutter analyze/test, gitleaks; Dependabot.

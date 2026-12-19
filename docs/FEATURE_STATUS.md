@@ -10,7 +10,7 @@ Status: **Done** = built and covered by tests; **Partial** = works, with the lim
 | Billing / POS with barcode and name lookup, pack units (dozen, box) | Done | `BillForm.tsx`, `crates/client` | `client/tests/e2e.rs` catalog test; `server/tests/catalog_stock.rs` |
 | Cash, card/bank and split payments; walk-in name and phone | Done | `posting.rs`, `sync.rs` | `catalog_stock.rs` |
 | Customers, customer numbers, credit flag, credit limit | Done | `Customers.tsx` | `catalog_stock.rs` (limits) |
-| Credit ledger (udhaar), statements, remaining balances | Done | `npi-core` ledger, `store.rs` | `ledger_db.rs`, `client/tests/e2e.rs` |
+| Credit ledger (udhaar), statements, remaining balances | Done | `retailos-core` ledger, `store.rs` | `ledger_db.rs`, `client/tests/e2e.rs` |
 | Cash book, expenses, day-end close with cash count | Done | `Operations.tsx` | `shop_ops.rs` |
 | Installment plans: daily / weekly / 15-day / monthly | Done | `schedule.rs`, `InstallmentForm.tsx` | `installments_db.rs`, core schedule tests |
 | Returns, write-offs, approvals (discount limit, manager override) | Done | `sync.rs` | `shop_ops.rs`, `sync_api.rs` |

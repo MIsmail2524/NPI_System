@@ -9,9 +9,9 @@ import 'src/secure_tokens.dart';
 import 'src/store.dart';
 import 'src/sync.dart';
 
-/// API address, set at build time: --dart-define=NPI_API_URL=https://...
+/// API address, set at build time: --dart-define=RETAILOS_API_URL=https://...
 const apiUrl = String.fromEnvironment(
-  'NPI_API_URL',
+  'RETAILOS_API_URL',
   defaultValue: 'http://10.0.2.2:8080',
 );
 
@@ -19,7 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await Store.open(
     databaseFactory,
-    p.join(await getDatabasesPath(), 'npi_recovery.db'),
+    p.join(await getDatabasesPath(), 'retailos_recovery.db'),
   );
   final recovery = Recovery(
     store,

@@ -7,8 +7,8 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use common::*;
-use npi_server::notify::{Outgoing, SendError, Sender, run_once};
-use npi_server::{AppState, admin, app};
+use retailos_server::notify::{Outgoing, SendError, Sender, run_once};
+use retailos_server::{AppState, admin, app};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -32,17 +32,17 @@ fn item(mutation_type: &str, data: Value) -> Value {
 
 /// Create a non-superuser owner of this test database and connect as it.
 async fn owner_pool(admin_pool: &PgPool) -> PgPool {
-    let role = format!("npi_owner_{}", Uuid::now_v7().simple());
+    let role = format!("retailos_owner_{}", Uuid::now_v7().simple());
     let database: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(admin_pool)
         .await
         .unwrap();
     for sql in [
         format!("CREATE ROLE {role} LOGIN PASSWORD 'owner-password' NOSUPERUSER CREATEROLE NOBYPASSRLS"),
-        "DO $$ BEGIN CREATE ROLE npi_app NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$".to_owned(),
-        // On a fresh production cluster the owner creates npi_app itself and
+        "DO $$ BEGIN CREATE ROLE retailos_app NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$".to_owned(),
+        // On a fresh production cluster the owner creates retailos_app itself and
         // gets this automatically.
-        format!("GRANT npi_app TO {role} WITH ADMIN OPTION"),
+        format!("GRANT retailos_app TO {role} WITH ADMIN OPTION"),
         format!("ALTER DATABASE \"{database}\" OWNER TO {role}"),
         format!("ALTER SCHEMA public OWNER TO {role}"),
     ] {
@@ -124,17 +124,17 @@ async fn full_flow_as_a_non_superuser_owner(admin_pool: PgPool) {
     assert!(statuses.iter().all(|s| *s == "applied"), "{body}");
 
     // Balance cache matches the ledger and RLS still isolates shops.
-    let mut tx = npi_server::db::begin_tenant(&db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, tenant).await.unwrap();
     assert_eq!(
-        npi_server::ledger::balance_mismatches(&mut tx)
+        retailos_server::ledger::balance_mismatches(&mut tx)
             .await
             .unwrap(),
         0
     );
-    let receivable = npi_server::ledger::balance(
+    let receivable = retailos_server::ledger::balance(
         &mut tx,
         tenant,
-        npi_core::ledger::Account::CustomerReceivable(c),
+        retailos_core::ledger::Account::CustomerReceivable(c),
     )
     .await
     .unwrap();

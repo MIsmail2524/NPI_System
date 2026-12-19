@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-use npi_core::Paisa;
-use npi_core::sync::{
+use retailos_core::Paisa;
+use retailos_core::sync::{
     Change, CustomerData, ItemStatus, Mutation, ProductData, PushItem, PushResult, SupplierData,
 };
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -156,7 +156,7 @@ pub struct ProductRow {
     pub retail_price: i64,
     pub wholesale_price: Option<i64>,
     pub cost_price: Option<i64>,
-    pub pack_units: Vec<npi_core::sync::PackUnitData>,
+    pub pack_units: Vec<retailos_core::sync::PackUnitData>,
     pub active: bool,
     pub stock: i64,
 }
@@ -827,7 +827,7 @@ impl Store {
     pub fn bill(
         &self,
         bill_id: Uuid,
-    ) -> ClientResult<Option<(npi_core::sync::BillData, Option<String>)>> {
+    ) -> ClientResult<Option<(retailos_core::sync::BillData, Option<String>)>> {
         let row: Option<String> = self
             .conn
             .query_row(

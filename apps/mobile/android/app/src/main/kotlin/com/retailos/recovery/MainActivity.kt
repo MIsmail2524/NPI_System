@@ -1,4 +1,4 @@
-package com.npisystem.npi_recovery
+package com.retailos.recovery
 
 import io.flutter.embedding.android.FlutterActivity
 

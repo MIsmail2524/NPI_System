@@ -11,8 +11,8 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use common::*;
 use hmac::{Hmac, KeyInit, Mac};
-use npi_server::notify::{RunReport, WhatsAppCloud, run_once};
-use npi_server::sync::PushResponse;
+use retailos_server::notify::{RunReport, WhatsAppCloud, run_once};
+use retailos_server::sync::PushResponse;
 use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::PgPool;
@@ -339,10 +339,10 @@ async fn webhook_verifies_and_records_delivery(db: PgPool) {
         .await
         .unwrap();
 
-    let mut state = npi_server::AppState::new(db.clone());
+    let mut state = retailos_server::AppState::new(db.clone());
     state.webhook.verify_token = Some("verify-me".into());
     state.webhook.app_secret = Some("app-secret".into());
-    let app = npi_server::app(state);
+    let app = retailos_server::app(state);
 
     let (status, _) = call(
         &app,

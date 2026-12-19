@@ -7,7 +7,7 @@ The shop can run day-to-day credit and installment work from the desktop app, ke
 
 ## Architecture
 - **Tauri (Rust) side owns data**: local SQLite database (encrypted with SQLCipher in a later hardening step, Phase 7), outbox of pending mutations, sync loop (push → pull) against `/v1/sync/*`, tokens kept in the OS keyring (Phase 7; memory-only in this phase).
-- **Balances shown offline are computed with `npi-core`**, the same rules as the server, from the local copy of pulled + pending changes. Server data wins after sync.
+- **Balances shown offline are computed with `retailos-core`**, the same rules as the server, from the local copy of pulled + pending changes. Server data wins after sync.
 - **React UI** talks only to Tauri commands. It never calls the network directly. Strict CSP (`connect-src` limited to IPC).
 
 ## Slices

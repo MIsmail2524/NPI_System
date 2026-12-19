@@ -1,15 +1,15 @@
 use anyhow::{Context, Result, bail};
-use npi_server::{AppState, admin, app, config::Config};
+use retailos_server::{AppState, admin, app, config::Config};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage:
-  npi-server                       run the API server
-  npi-server create-shop <code> <shop name> <owner name> <owner phone>
-                                   (owner password from NPI_OWNER_PASSWORD)
-  npi-server import-customers <shop code> <file.csv> [--commit]
+  retailos-server                       run the API server
+  retailos-server create-shop <code> <shop name> <owner name> <owner phone>
+                                   (owner password from RETAILOS_OWNER_PASSWORD)
+  retailos-server import-customers <shop code> <file.csv> [--commit]
                                    dry run unless --commit
-  npi-server import-candela <shop code> <export folder> [--commit]
+  retailos-server import-candela <shop code> <export folder> [--commit]
                                    Candela CSV export (see crates/server/src/candela.rs)";
 
 #[tokio::main]
@@ -33,8 +33,8 @@ async fn main() -> Result<()> {
             let [_, code, name, owner, phone] = args.as_slice() else {
                 bail!("{USAGE}");
             };
-            let password = std::env::var("NPI_OWNER_PASSWORD")
-                .context("set NPI_OWNER_PASSWORD to the owner's first password")?;
+            let password = std::env::var("RETAILOS_OWNER_PASSWORD")
+                .context("set RETAILOS_OWNER_PASSWORD to the owner's first password")?;
             let id = admin::create_shop(&db, code, name, owner, phone, &password).await?;
             println!("created shop {code} ({id})");
             Ok(())
@@ -60,7 +60,7 @@ async fn main() -> Result<()> {
             };
             let commit = args.get(3).map(String::as_str) == Some("--commit");
             let report =
-                npi_server::candela::import_candela(&db, code, std::path::Path::new(dir), commit)
+                retailos_server::candela::import_candela(&db, code, std::path::Path::new(dir), commit)
                     .await?;
             println!("{}", serde_json::to_string_pretty(&report)?);
             if commit && !report.committed {
@@ -74,7 +74,7 @@ async fn main() -> Result<()> {
 
 async fn serve(config: Config, db: sqlx::PgPool) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
-    tracing::info!(addr = %config.bind_addr, "npi-server listening");
+    tracing::info!(addr = %config.bind_addr, "retailos-server listening");
     axum::serve(listener, app(AppState::new(db)))
         .with_graceful_shutdown(shutdown_signal())
         .await?;

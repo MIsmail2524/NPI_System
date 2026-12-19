@@ -6,8 +6,8 @@
 //! log and idempotency. Keys are derived from the file contents, so running
 //! the same file twice changes nothing.
 
-use npi_core::Paisa;
-use npi_core::sync::{
+use retailos_core::Paisa;
+use retailos_core::sync::{
     CustomerData, ItemStatus, Mutation, OpeningBalanceData, PushItem, PushResult,
 };
 use serde::Serialize;
@@ -307,7 +307,7 @@ pub async fn import_customers(
     }
     let mut tx = crate::db::begin_tenant(db, tenant_id).await?;
     let mut results: Vec<PushResult> = Vec::new();
-    for chunk in items.chunks(npi_core::sync::MAX_PUSH) {
+    for chunk in items.chunks(retailos_core::sync::MAX_PUSH) {
         let (chunk_results, _) = crate::sync::apply_batch(&mut tx, &auth, chunk).await?;
         results.extend(chunk_results);
     }

@@ -1,4 +1,4 @@
-# NPI System — Engineering Rules
+# RetailOS — Engineering Rules
 
 > Read this file first, then `CONTEXT.md` (current state + next step), then `docs/plan/ROADMAP.md`.
 > These rules apply to any developer or AI assistant working in this repo.

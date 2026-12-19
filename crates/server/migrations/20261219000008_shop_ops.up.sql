@@ -67,5 +67,5 @@ SELECT enable_tenant_rls(t) FROM unnest(ARRAY[
     'expense_categories', 'handovers', 'day_closings', 'tenant_settings'
 ]::regclass[]) AS t;
 
-GRANT SELECT, INSERT ON expense_categories, handovers, day_closings TO npi_app;
-GRANT SELECT, INSERT, UPDATE ON tenant_settings TO npi_app;
+GRANT SELECT, INSERT ON expense_categories, handovers, day_closings TO retailos_app;
+GRANT SELECT, INSERT, UPDATE ON tenant_settings TO retailos_app;

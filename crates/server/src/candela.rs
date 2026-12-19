@@ -23,7 +23,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use npi_core::sync::{
+use retailos_core::sync::{
     CustomerData, ItemStatus, Mutation, OpeningBalanceData, PackUnitData, ProductData, PushItem,
     StockAdjustmentData, SupplierData, SupplierOpeningData, clean_phone,
 };
@@ -633,7 +633,7 @@ pub async fn import_candela(
         device_id: Uuid::nil(),
     };
     let mut tx = crate::db::begin_tenant(db, tenant_id).await?;
-    for chunk in plan.items.chunks(npi_core::sync::MAX_PUSH) {
+    for chunk in plan.items.chunks(retailos_core::sync::MAX_PUSH) {
         let (results, _) = crate::sync::apply_batch(&mut tx, &auth, chunk).await?;
         for (pushed, result) in chunk.iter().zip(results) {
             match result.status {

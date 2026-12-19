@@ -1,6 +1,6 @@
-//! Offline-first client core shared by NPI System apps.
+//! Offline-first client core shared by RetailOS apps.
 //!
-//! Every command works offline: it validates with the shared `npi-core`
+//! Every command works offline: it validates with the shared `retailos-core`
 //! rules, updates the local store and queues a mutation. [`Client::sync`]
 //! pushes queued mutations and pulls everyone else's changes.
 
@@ -11,13 +11,13 @@ pub mod store;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use npi_core::schedule::Frequency;
-use npi_core::sync::{
+use retailos_core::schedule::Frequency;
+use retailos_core::sync::{
     BillData, BillLine, CustomerData, DayCloseData, ExpenseData, HandoverData,
     InstallmentPaymentData, InstallmentSaleData, MAX_PUSH, MarkupData, Mutation, PaymentData,
     PushItem, ReturnData, SupplierPaymentData, WriteOffData,
 };
-pub use npi_core::sync::{
+pub use retailos_core::sync::{
     PackUnitData, PaymentMethod, ProductData, PurchaseData, PurchaseLine, StockAdjustmentData,
     StockDirection, StockMoveData, StockMoveLine, SupplierData,
 };
@@ -256,12 +256,12 @@ impl Client {
             walk_in_phone: input
                 .walk_in_phone
                 .as_deref()
-                .and_then(npi_core::sync::clean_phone),
+                .and_then(retailos_core::sync::clean_phone),
         };
         // Validate before consuming a bill number.
         Mutation::Bill(data.clone()).receivable_delta()?;
         let sale = data.to_sale()?;
-        npi_core::posting::sale(bill_id, &sale)?;
+        retailos_core::posting::sale(bill_id, &sale)?;
         data.number = self.store()?.next_bill_number()?;
         let number = data.number.clone();
         self.record(Mutation::Bill(data))?;
@@ -283,7 +283,7 @@ impl Client {
         };
         let terms_check = Mutation::InstallmentSale(data.clone());
         let financed = terms_check.receivable_delta()?;
-        npi_core::schedule::generate(
+        retailos_core::schedule::generate(
             financed,
             input.installments,
             input.frequency,
@@ -437,7 +437,7 @@ impl Client {
         supplier.phone = supplier
             .phone
             .as_deref()
-            .and_then(npi_core::sync::clean_phone);
+            .and_then(retailos_core::sync::clean_phone);
         let id = supplier.id;
         self.record(Mutation::SupplierUpsert(supplier))?;
         Ok(id)
@@ -542,7 +542,7 @@ impl Client {
             report.rejected += response
                 .results
                 .iter()
-                .filter(|r| r.status == npi_core::sync::ItemStatus::Rejected)
+                .filter(|r| r.status == retailos_core::sync::ItemStatus::Rejected)
                 .count();
             let before = self.store()?.pending_count()?;
             self.store()?

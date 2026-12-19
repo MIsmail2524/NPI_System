@@ -102,7 +102,7 @@ pub fn token_hash(token: &str) -> Vec<u8> {
 }
 
 async fn as_app(conn: &mut PgConnection) -> sqlx::Result<()> {
-    sqlx::query("SET LOCAL ROLE npi_app")
+    sqlx::query("SET LOCAL ROLE retailos_app")
         .execute(conn)
         .await
         .map(|_| ())

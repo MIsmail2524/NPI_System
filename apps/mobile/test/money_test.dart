@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:npi_recovery/src/money.dart';
+import 'package:retailos_recovery/src/money.dart';
 
 void main() {
   test('parses rupees exactly, without doubles', () {

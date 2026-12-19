@@ -8,9 +8,9 @@ use std::time::Instant;
 use axum::Router;
 use axum::http::{Method, StatusCode};
 use common::*;
-use npi_core::ledger::Account;
-use npi_server::ledger::{balance, balance_mismatches};
-use npi_server::sync::{PullResponse, PushResponse};
+use retailos_core::ledger::Account;
+use retailos_server::ledger::{balance, balance_mismatches};
+use retailos_server::sync::{PullResponse, PushResponse};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -84,7 +84,7 @@ fn statuses(r: &PushResponse) -> Vec<String> {
 }
 
 async fn receivable(db: &PgPool, tenant: Uuid, customer: Uuid) -> i64 {
-    let mut tx = npi_server::db::begin_tenant(db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(db, tenant).await.unwrap();
     balance(&mut tx, tenant, Account::CustomerReceivable(customer))
         .await
         .unwrap()
@@ -200,7 +200,7 @@ async fn roles_are_enforced_and_agent_cash_is_tracked(db: PgPool) {
             .contains("role agent")
     );
 
-    let mut tx = npi_server::db::begin_tenant(&db, s.tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, s.tenant).await.unwrap();
     assert_eq!(
         balance(&mut tx, s.tenant, Account::AgentCash(s.agent))
             .await
@@ -496,7 +496,7 @@ async fn bills_post_to_ledger_and_enforce_rules(db: PgPool) {
     );
 
     assert_eq!(receivable(&db, s.tenant, c).await, 19_500);
-    let mut tx = npi_server::db::begin_tenant(&db, s.tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, s.tenant).await.unwrap();
     assert_eq!(
         balance(&mut tx, s.tenant, Account::Cash).await.unwrap(),
         15_000

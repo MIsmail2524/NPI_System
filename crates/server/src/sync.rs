@@ -5,11 +5,11 @@ use axum::Json;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
 use axum::response::Response;
-use npi_core::Paisa;
-use npi_core::ledger::Account;
-use npi_core::money::Bps;
-use npi_core::posting::{self, Till};
-use npi_core::schedule::{Markup, PlanTerms};
+use retailos_core::Paisa;
+use retailos_core::ledger::Account;
+use retailos_core::money::Bps;
+use retailos_core::posting::{self, Till};
+use retailos_core::schedule::{Markup, PlanTerms};
 use serde::Deserialize;
 use sqlx::{Acquire, PgConnection};
 use time::OffsetDateTime;
@@ -22,7 +22,7 @@ use crate::installments::{self, NewPlan, PlanError};
 use crate::ledger::{EntryMeta, InsertError, insert_entry};
 use crate::{AppState, ChangeHint};
 
-pub use npi_core::sync::*;
+pub use retailos_core::sync::*;
 
 const STAFF: &[Role] = &[Role::Owner, Role::Manager, Role::Cashier];
 

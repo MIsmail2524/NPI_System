@@ -4,11 +4,11 @@
 // Test helpers may panic on unexpected states; that is a test failure.
 #![allow(clippy::unwrap_used)]
 
-use npi_core::Paisa;
-use npi_core::ledger::{Account, EntryKind, JournalEntry, Posting};
-use npi_core::posting::{self, Sale, Till};
-use npi_server::db::begin_tenant;
-use npi_server::ledger::{
+use retailos_core::Paisa;
+use retailos_core::ledger::{Account, EntryKind, JournalEntry, Posting};
+use retailos_core::posting::{self, Sale, Till};
+use retailos_server::db::begin_tenant;
+use retailos_server::ledger::{
     EntryMeta, InsertError, InsertOutcome, balance, balance_mismatches, insert_entry,
 };
 use sqlx::PgPool;
@@ -116,7 +116,7 @@ async fn tenant_sees_only_its_own_rows(db: PgPool) {
 async fn no_tenant_context_sees_nothing(db: PgPool) {
     seed(&db).await;
     let mut tx = db.begin().await.unwrap();
-    sqlx::query("SET LOCAL ROLE npi_app")
+    sqlx::query("SET LOCAL ROLE retailos_app")
         .execute(&mut *tx)
         .await
         .unwrap();

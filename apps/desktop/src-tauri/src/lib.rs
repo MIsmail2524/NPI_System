@@ -1,18 +1,18 @@
-//! Desktop shell: exposes `npi-client` to the UI as Tauri commands and runs
+//! Desktop shell: exposes `retailos-client` to the UI as Tauri commands and runs
 //! background sync. The UI never talks to the network itself.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use npi_client::{
+use retailos_client::{
     BillInput, Client, ClientError, CustomerInput, CustomerRow, InstallmentInput, PaymentMethod,
     ProductData, ProductRow, PurchaseData, RejectedItem, StatementLine, Status, StockMoveData,
     SupplierData, SupplierRow, SyncReport,
 };
-use npi_core::Paisa;
-use npi_core::money::Bps;
-use npi_core::receipt;
-use npi_core::schedule::{self, Due, Frequency, Markup, PlanAmounts, PlanTerms};
+use retailos_core::Paisa;
+use retailos_core::money::Bps;
+use retailos_core::receipt;
+use retailos_core::schedule::{self, Due, Frequency, Markup, PlanAmounts, PlanTerms};
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
 use time::Date;
@@ -41,7 +41,7 @@ struct SessionView {
 
 #[tauri::command]
 fn core_version() -> &'static str {
-    npi_core::VERSION
+    retailos_core::VERSION
 }
 
 #[tauri::command]
@@ -360,7 +360,7 @@ fn send_to_printer(printer: &str, bytes: &[u8]) -> Result<(), String> {
         let share = format!(r"\\localhost\{printer}");
         return std::fs::write(&share, bytes).map_err(|e| format!("printer {share}: {e}"));
     }
-    let file = std::env::temp_dir().join(format!("npi-receipt-{}.bin", Uuid::now_v7()));
+    let file = std::env::temp_dir().join(format!("retailos-receipt-{}.bin", Uuid::now_v7()));
     std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
     let status = std::process::Command::new("lp")
         .args(["-d", printer, "-o", "raw"])
@@ -509,8 +509,8 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let api_url =
-                std::env::var("NPI_API_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
-            let client: Shared = Arc::new(Client::open(Some(&dir.join("npi.db")), &api_url)?);
+                std::env::var("RETAILOS_API_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+            let client: Shared = Arc::new(Client::open(Some(&dir.join("retailos.db")), &api_url)?);
             spawn_background_sync(app.handle().clone(), client.clone());
             app.manage(client);
             Ok(())
@@ -556,7 +556,7 @@ pub fn run() {
         ])
         .run(tauri::generate_context!());
     if let Err(err) = result {
-        eprintln!("failed to start NPI System: {err}");
+        eprintln!("failed to start RetailOS: {err}");
         std::process::exit(1);
     }
 }

@@ -27,7 +27,7 @@ CREATE TABLE customer_sessions (
 
 SELECT enable_tenant_rls(t) FROM unnest(ARRAY['customer_codes', 'customer_sessions']::regclass[]) AS t;
 ALTER TABLE customer_sessions NO FORCE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT, UPDATE ON customer_codes, customer_sessions TO npi_app;
+GRANT SELECT, INSERT, UPDATE ON customer_codes, customer_sessions TO retailos_app;
 
 -- Resolve shop code + phone to a customer and set the tenant context.
 -- Returns nothing when the shop or phone is unknown, or the phone is shared
@@ -80,5 +80,5 @@ $$;
 
 REVOKE ALL ON FUNCTION customer_find(text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION customer_access(bytea) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION customer_find(text, text) TO npi_app;
-GRANT EXECUTE ON FUNCTION customer_access(bytea) TO npi_app;
+GRANT EXECUTE ON FUNCTION customer_find(text, text) TO retailos_app;
+GRANT EXECUTE ON FUNCTION customer_access(bytea) TO retailos_app;

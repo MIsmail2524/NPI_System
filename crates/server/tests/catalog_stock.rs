@@ -7,9 +7,9 @@ mod common;
 use axum::Router;
 use axum::http::{Method, StatusCode};
 use common::*;
-use npi_core::ledger::Account;
-use npi_server::ledger::{balance, balance_mismatches};
-use npi_server::sync::{PullResponse, PushResponse};
+use retailos_core::ledger::Account;
+use retailos_server::ledger::{balance, balance_mismatches};
+use retailos_server::sync::{PullResponse, PushResponse};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -70,7 +70,7 @@ async fn stock(db: &PgPool, product: Uuid) -> i64 {
 }
 
 async fn bal(db: &PgPool, tenant: Uuid, account: Account) -> i64 {
-    let mut tx = npi_server::db::begin_tenant(db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(db, tenant).await.unwrap();
     balance(&mut tx, tenant, account).await.unwrap()
 }
 

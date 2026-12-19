@@ -1,4 +1,4 @@
-// HTTP client for the NPI API. The access token lives in memory; the refresh
+// HTTP client for the RetailOS API. The access token lives in memory; the refresh
 // token is handed to [TokenStore] (Android Keystore in the app).
 
 import 'dart:convert';

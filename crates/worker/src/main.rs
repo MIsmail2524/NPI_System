@@ -1,15 +1,15 @@
 //! Background worker: sends queued WhatsApp notifications and queues the
 //! daily payment reminders.
 //!
-//! Environment: `DATABASE_URL` (database owner role, not `npi_app`),
-//! `NPI_WHATSAPP_TOKEN` (permanent system-user token from Meta),
-//! `NPI_WHATSAPP_API_URL` (default `https://graph.facebook.com/v23.0`).
+//! Environment: `DATABASE_URL` (database owner role, not `retailos_app`),
+//! `RETAILOS_WHATSAPP_TOKEN` (permanent system-user token from Meta),
+//! `RETAILOS_WHATSAPP_API_URL` (default `https://graph.facebook.com/v23.0`).
 
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use npi_server::notify::{WhatsAppCloud, run_once};
-use npi_server::recovery::run_reminders;
+use retailos_server::notify::{WhatsAppCloud, run_once};
+use retailos_server::recovery::run_reminders;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -25,13 +25,13 @@ async fn main() -> Result<()> {
         .max_connections(2)
         .connect(&std::env::var("DATABASE_URL").context("DATABASE_URL is required")?)
         .await?;
-    let api = std::env::var("NPI_WHATSAPP_API_URL")
+    let api = std::env::var("RETAILOS_WHATSAPP_API_URL")
         .unwrap_or_else(|_| "https://graph.facebook.com/v23.0".into());
-    let token = std::env::var("NPI_WHATSAPP_TOKEN")
+    let token = std::env::var("RETAILOS_WHATSAPP_TOKEN")
         .ok()
         .filter(|t| !t.is_empty());
     let Some(token) = token else {
-        tracing::warn!("NPI_WHATSAPP_TOKEN is not set; notifications stay queued until it is");
+        tracing::warn!("RETAILOS_WHATSAPP_TOKEN is not set; notifications stay queued until it is");
         loop {
             tokio::time::sleep(Duration::from_secs(3600)).await;
         }

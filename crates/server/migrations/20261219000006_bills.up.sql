@@ -49,4 +49,4 @@ CREATE TRIGGER bill_lines_append_only
     FOR EACH ROW EXECUTE FUNCTION forbid_change();
 
 SELECT enable_tenant_rls(t) FROM unnest(ARRAY['bills', 'bill_lines']::regclass[]) AS t;
-GRANT SELECT, INSERT ON bills, bill_lines TO npi_app;
+GRANT SELECT, INSERT ON bills, bill_lines TO retailos_app;
