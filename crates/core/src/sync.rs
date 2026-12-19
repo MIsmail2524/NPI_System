@@ -28,9 +28,35 @@ pub enum Mutation {
     DayClose(DayCloseData),
     OpeningBalance(OpeningBalanceData),
     Order(OrderData),
+    ProductUpsert(ProductData),
+    SupplierUpsert(SupplierData),
+    Purchase(PurchaseData),
+    SupplierPayment(SupplierPaymentData),
+    StockAdjustment(StockAdjustmentData),
+    SupplierOpeningBalance(SupplierOpeningData),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// How money was received or paid.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentMethod {
+    #[default]
+    Cash,
+    /// Card, bank transfer, cheque, JazzCash / Easypaisa.
+    Bank,
+}
+
+impl PaymentMethod {
+    pub fn is_cash(&self) -> bool {
+        *self == PaymentMethod::Cash
+    }
+}
+
+fn is_zero(v: &i64) -> bool {
+    *v == 0
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CustomerData {
     pub id: Uuid,
     pub name: String,
@@ -39,14 +65,26 @@ pub struct CustomerData {
     pub address: Option<String>,
     pub area: Option<String>,
     pub assigned_agent_id: Option<Uuid>,
+    /// Shop's own customer number (Candela `member_no`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone2: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<String>,
+    /// `false` blocks credit bills (managers can override). Absent = allowed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_credit: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PaymentData {
     pub payment_id: Uuid,
     pub customer_id: Uuid,
     /// Paisa.
     pub amount: i64,
+    #[serde(default, skip_serializing_if = "PaymentMethod::is_cash")]
+    pub method: PaymentMethod,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -71,11 +109,13 @@ pub struct InstallmentSaleData {
     pub first_due: Date,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InstallmentPaymentData {
     pub plan_id: Uuid,
     pub payment_id: Uuid,
     pub amount: i64,
+    #[serde(default, skip_serializing_if = "PaymentMethod::is_cash")]
+    pub method: PaymentMethod,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -298,7 +338,7 @@ fn reason_ok(reason: &str) -> CoreResult<()> {
 }
 
 /// A bill from the counter: cash, credit or partly paid.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BillData {
     /// Also the id of the ledger entry.
     pub bill_id: Uuid,
@@ -308,8 +348,16 @@ pub struct BillData {
     pub lines: Vec<BillLine>,
     /// Paisa.
     pub discount: i64,
-    /// Paisa received now; the rest goes on the customer's account.
+    /// Paisa received now in cash; the rest goes on the customer's account.
     pub paid_now: i64,
+    /// Paisa received now by card / bank / wallet.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub paid_bank: i64,
+    /// Name and phone of a buyer who is not a registered customer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_in_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_in_phone: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -365,7 +413,7 @@ impl BillData {
 
     /// The ledger entry for this bill.
     pub fn to_sale(&self) -> CoreResult<crate::posting::Sale> {
-        if self.discount < 0 || self.paid_now < 0 {
+        if self.discount < 0 || self.paid_now < 0 || self.paid_bank < 0 {
             return Err(CoreError::Invalid("amounts cannot be negative"));
         }
         Ok(crate::posting::Sale {
@@ -374,6 +422,7 @@ impl BillData {
             markup: Paisa::ZERO,
             tax: Paisa::ZERO,
             paid_now: Paisa::new(self.paid_now),
+            paid_bank: Paisa::new(self.paid_bank),
             customer: self.customer_id,
         })
     }
@@ -394,6 +443,12 @@ impl Mutation {
             Mutation::WriteOff(w) => Some(w.customer_id),
             Mutation::OpeningBalance(o) => Some(o.customer_id),
             Mutation::Order(o) => Some(o.customer_id),
+            Mutation::ProductUpsert(_)
+            | Mutation::SupplierUpsert(_)
+            | Mutation::Purchase(_)
+            | Mutation::SupplierPayment(_)
+            | Mutation::StockAdjustment(_)
+            | Mutation::SupplierOpeningBalance(_) => None,
             Mutation::Expense(_) | Mutation::AgentHandover(_) | Mutation::DayClose(_) => None,
         }
     }
@@ -414,7 +469,37 @@ impl Mutation {
             Mutation::DayClose(d) => d.close_id,
             Mutation::OpeningBalance(o) => o.entry_id,
             Mutation::Order(o) => o.order_id,
+            Mutation::ProductUpsert(p) => p.id,
+            Mutation::SupplierUpsert(s) => s.id,
+            Mutation::Purchase(p) => p.purchase_id,
+            Mutation::SupplierPayment(p) => p.payment_id,
+            Mutation::StockAdjustment(a) => a.adjustment_id,
+            Mutation::SupplierOpeningBalance(o) => o.entry_id,
         }
+    }
+
+    /// Stock changes this mutation causes: (product, base units, + in / − out).
+    /// Lines without a product (free text) do not move stock.
+    pub fn stock_effects(&self) -> CoreResult<Vec<(Uuid, i64)>> {
+        Ok(match self {
+            Mutation::Bill(b) => b
+                .lines
+                .iter()
+                .filter_map(|l| l.product_id.map(|p| l.base_quantity().map(|q| (p, -q))))
+                .collect::<CoreResult<_>>()?,
+            Mutation::Purchase(p) => p
+                .lines
+                .iter()
+                .map(|l| {
+                    l.quantity
+                        .checked_mul(i64::from(l.unit_factor))
+                        .map(|q| (l.product_id, q))
+                        .ok_or(CoreError::Overflow)
+                })
+                .collect::<CoreResult<_>>()?,
+            Mutation::StockAdjustment(a) => vec![(a.product_id, a.quantity)],
+            _ => Vec::new(),
+        })
     }
 
     /// Change in what the customer owes (positive = owes more), computed with
@@ -457,6 +542,46 @@ impl Mutation {
                 o.validate()?;
                 Ok(Paisa::ZERO)
             }
+            Mutation::ProductUpsert(p) => {
+                p.validate()?;
+                Ok(Paisa::ZERO)
+            }
+            Mutation::SupplierUpsert(s) => {
+                let len = s.name.trim().chars().count();
+                if len == 0 || len > 200 {
+                    return Err(CoreError::Invalid("supplier needs a name"));
+                }
+                Ok(Paisa::ZERO)
+            }
+            Mutation::Purchase(p) => {
+                let total = p.total()?;
+                if p.paid_cash < 0 || p.paid_bank < 0 {
+                    return Err(CoreError::Invalid("payments cannot be negative"));
+                }
+                if Paisa::new(p.paid_cash).checked_add(Paisa::new(p.paid_bank))? > total {
+                    return Err(CoreError::Invalid("payment exceeds the invoice"));
+                }
+                Ok(Paisa::ZERO)
+            }
+            Mutation::SupplierPayment(p) => {
+                positive(p.amount)?;
+                Ok(Paisa::ZERO)
+            }
+            Mutation::SupplierOpeningBalance(o) => {
+                if o.amount == 0 {
+                    return Err(CoreError::Invalid("opening balance cannot be zero"));
+                }
+                Ok(Paisa::ZERO)
+            }
+            Mutation::StockAdjustment(a) => {
+                if a.quantity == 0 {
+                    return Err(CoreError::Invalid("adjustment cannot be zero"));
+                }
+                if !["count", "damage", "opening", "return", "other"].contains(&a.reason.as_str()) {
+                    return Err(CoreError::Invalid("unknown adjustment reason"));
+                }
+                Ok(Paisa::ZERO)
+            }
             Mutation::OpeningBalance(o) => {
                 if o.amount == 0 {
                     return Err(CoreError::Invalid("opening balance cannot be zero"));
@@ -495,10 +620,160 @@ impl Mutation {
                     return Ok(Paisa::ZERO);
                 }
                 let sale = b.to_sale()?;
-                sale.net()?.checked_sub(sale.paid_now)
+                sale.net()?.checked_sub(sale.paid_total()?)
             }
         }
     }
+}
+
+/// A product in the shop's catalog.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProductData {
+    pub id: Uuid,
+    pub name: String,
+    /// Shop's item code (Candela `Product_code`).
+    pub code: Option<String>,
+    #[serde(default)]
+    pub barcodes: Vec<String>,
+    pub category: Option<String>,
+    /// e.g. "pc", "kg", "ft".
+    pub base_unit: String,
+    /// Paisa per base unit.
+    pub retail_price: i64,
+    pub wholesale_price: Option<i64>,
+    pub cost_price: Option<i64>,
+    /// Bigger selling units, e.g. dozen = 12, box = 100.
+    #[serde(default)]
+    pub pack_units: Vec<PackUnitData>,
+    #[serde(default = "yes")]
+    pub active: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PackUnitData {
+    pub name: String,
+    pub factor: u32,
+    /// Paisa for one pack; absent = factor × retail price.
+    pub price: Option<i64>,
+}
+
+impl ProductData {
+    pub fn validate(&self) -> CoreResult<()> {
+        let name = self.name.trim().chars().count();
+        let unit = self.base_unit.trim().chars().count();
+        if name == 0 || name > 200 || unit == 0 || unit > 20 {
+            return Err(CoreError::Invalid("product needs a name and a unit"));
+        }
+        if self.retail_price < 0
+            || self.wholesale_price.is_some_and(|p| p < 0)
+            || self.cost_price.is_some_and(|p| p < 0)
+        {
+            return Err(CoreError::Invalid("prices cannot be negative"));
+        }
+        if self.barcodes.len() > 20
+            || self
+                .barcodes
+                .iter()
+                .any(|b| b.trim().is_empty() || b.len() > 64)
+        {
+            return Err(CoreError::Invalid("invalid barcode"));
+        }
+        for unit in &self.pack_units {
+            crate::qty::PackUnit::new(unit.name.trim(), unit.factor, unit.price.map(Paisa::new))?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SupplierData {
+    pub id: Uuid,
+    pub name: String,
+    pub phone: Option<String>,
+    pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+/// A supplier invoice: goods into stock and money owed to the supplier.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PurchaseData {
+    pub purchase_id: Uuid,
+    pub supplier_id: Uuid,
+    /// Supplier's own invoice number.
+    pub invoice_no: Option<String>,
+    pub lines: Vec<PurchaseLine>,
+    /// Paisa paid now in cash / by bank; the rest is owed.
+    pub paid_cash: i64,
+    #[serde(default)]
+    pub paid_bank: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PurchaseLine {
+    pub product_id: Uuid,
+    /// Count of `unit_factor`-sized units received.
+    pub quantity: i64,
+    #[serde(default = "one")]
+    pub unit_factor: u32,
+    /// Paisa per unit received.
+    pub unit_cost: i64,
+}
+
+fn one() -> u32 {
+    1
+}
+
+impl PurchaseData {
+    pub fn total(&self) -> CoreResult<Paisa> {
+        if self.lines.is_empty() || self.lines.len() > 500 {
+            return Err(CoreError::Invalid("a purchase needs 1-500 lines"));
+        }
+        let mut total = Paisa::ZERO;
+        for l in &self.lines {
+            if l.quantity <= 0 || l.unit_factor == 0 {
+                return Err(CoreError::NonPositiveQuantity);
+            }
+            if l.unit_cost < 0 {
+                return Err(CoreError::Invalid("cost cannot be negative"));
+            }
+            total = total.checked_add(Paisa::new(l.unit_cost).checked_mul(l.quantity)?)?;
+        }
+        Ok(total)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SupplierPaymentData {
+    pub payment_id: Uuid,
+    pub supplier_id: Uuid,
+    pub amount: i64,
+    #[serde(default, skip_serializing_if = "PaymentMethod::is_cash")]
+    pub method: PaymentMethod,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SupplierOpeningData {
+    pub entry_id: Uuid,
+    pub supplier_id: Uuid,
+    /// Paisa; positive = the shop owes the supplier.
+    pub amount: i64,
+}
+
+/// Counted stock differs from the system, damage, opening stock, etc.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StockAdjustmentData {
+    pub adjustment_id: Uuid,
+    pub product_id: Uuid,
+    /// Base units, + or −.
+    pub quantity: i64,
+    /// "count", "damage", "opening", "return", "other".
+    pub reason: String,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -591,6 +866,7 @@ mod tests {
             lines,
             discount,
             paid_now: paid,
+            ..BillData::default()
         }
     }
 
@@ -632,6 +908,7 @@ mod tests {
             payment_id: Uuid::nil(),
             customer_id: Uuid::nil(),
             amount: 700,
+            method: PaymentMethod::Cash,
         });
         assert_eq!(pay.receivable_delta().unwrap(), Paisa::new(-700));
         let sale = Mutation::InstallmentSale(InstallmentSaleData {
@@ -650,6 +927,7 @@ mod tests {
             payment_id: Uuid::nil(),
             customer_id: Uuid::nil(),
             amount: 0,
+            method: PaymentMethod::Cash,
         });
         assert!(bad.receivable_delta().is_err());
     }
@@ -803,6 +1081,100 @@ mod tests {
     }
 
     #[test]
+    fn bills_with_bank_payment_and_stock_effects() {
+        let product = Uuid::from_u128(9);
+        let mut b = bill(vec![line(2, 1_500)], 0, 1_000);
+        b.paid_bank = 1_500;
+        b.lines[0].product_id = Some(product);
+        let m = Mutation::Bill(b);
+        assert_eq!(m.receivable_delta().unwrap(), Paisa::new(500));
+        assert_eq!(m.stock_effects().unwrap(), vec![(product, -24)]);
+
+        let purchase = Mutation::Purchase(PurchaseData {
+            purchase_id: Uuid::nil(),
+            supplier_id: Uuid::nil(),
+            invoice_no: None,
+            lines: vec![PurchaseLine {
+                product_id: product,
+                quantity: 3,
+                unit_factor: 12,
+                unit_cost: 1_000,
+            }],
+            paid_cash: 0,
+            paid_bank: 0,
+        });
+        assert_eq!(purchase.stock_effects().unwrap(), vec![(product, 36)]);
+        assert_eq!(purchase.receivable_delta().unwrap(), Paisa::ZERO);
+    }
+
+    #[test]
+    fn new_optional_fields_do_not_change_old_json() {
+        let pay = PaymentData {
+            payment_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            amount: 5,
+            method: PaymentMethod::Cash,
+        };
+        let json = serde_json::to_value(&pay).unwrap();
+        assert!(json.get("method").is_none());
+        let old: PaymentData = serde_json::from_str(
+            r#"{"payment_id":"00000000-0000-0000-0000-000000000000","customer_id":"00000000-0000-0000-0000-000000000000","amount":5}"#,
+        )
+        .unwrap();
+        assert_eq!(old.method, PaymentMethod::Cash);
+    }
+
+    #[test]
+    fn product_validation() {
+        let p = ProductData {
+            id: Uuid::nil(),
+            name: "Hinge".into(),
+            code: Some("H-1".into()),
+            barcodes: vec!["8961234567890".into()],
+            category: None,
+            base_unit: "pc".into(),
+            retail_price: 1_500,
+            wholesale_price: None,
+            cost_price: Some(1_100),
+            pack_units: vec![PackUnitData {
+                name: "dz".into(),
+                factor: 12,
+                price: Some(16_000),
+            }],
+            active: true,
+        };
+        assert!(p.validate().is_ok());
+        assert!(
+            ProductData {
+                retail_price: -1,
+                ..p.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ProductData {
+                pack_units: vec![PackUnitData {
+                    name: "x".into(),
+                    factor: 0,
+                    price: None
+                }],
+                ..p.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            ProductData {
+                barcodes: vec![" ".into()],
+                ..p
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
     fn mutation_wire_format_is_stable() {
         let item = PushItem {
             idempotency_key: Uuid::nil(),
@@ -811,6 +1183,7 @@ mod tests {
                 payment_id: Uuid::nil(),
                 customer_id: Uuid::nil(),
                 amount: 500,
+                method: PaymentMethod::Cash,
             }),
         };
         let json = serde_json::to_value(&item).unwrap();
