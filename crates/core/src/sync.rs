@@ -34,6 +34,7 @@ pub enum Mutation {
     SupplierPayment(SupplierPaymentData),
     StockAdjustment(StockAdjustmentData),
     SupplierOpeningBalance(SupplierOpeningData),
+    StockMove(StockMoveData),
 }
 
 /// How money was received or paid.
@@ -75,6 +76,18 @@ pub struct CustomerData {
     /// `false` blocks credit bills (managers can override). Absent = allowed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_credit: Option<bool>,
+    /// Collection schedule for a credit customer (daily/weekly/15-day/monthly).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_frequency: Option<Frequency>,
+    /// Paisa expected per collection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_amount: Option<i64>,
+    /// First collection date; later ones follow the frequency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_anchor: Option<Date>,
+    /// Customer agreed to WhatsApp offers and news.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marketing_opt_in: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -448,7 +461,8 @@ impl Mutation {
             | Mutation::Purchase(_)
             | Mutation::SupplierPayment(_)
             | Mutation::StockAdjustment(_)
-            | Mutation::SupplierOpeningBalance(_) => None,
+            | Mutation::SupplierOpeningBalance(_)
+            | Mutation::StockMove(_) => None,
             Mutation::Expense(_) | Mutation::AgentHandover(_) | Mutation::DayClose(_) => None,
         }
     }
@@ -475,6 +489,7 @@ impl Mutation {
             Mutation::SupplierPayment(p) => p.payment_id,
             Mutation::StockAdjustment(a) => a.adjustment_id,
             Mutation::SupplierOpeningBalance(o) => o.entry_id,
+            Mutation::StockMove(m) => m.move_id,
         }
     }
 
@@ -498,6 +513,18 @@ impl Mutation {
                 })
                 .collect::<CoreResult<_>>()?,
             Mutation::StockAdjustment(a) => vec![(a.product_id, a.quantity)],
+            Mutation::StockMove(m) => {
+                let sign = if m.direction == StockDirection::In { 1 } else { -1 };
+                m.lines
+                    .iter()
+                    .map(|l| {
+                        l.quantity
+                            .checked_mul(i64::from(l.unit_factor))
+                            .map(|q| (l.product_id, q * sign))
+                            .ok_or(CoreError::Overflow)
+                    })
+                    .collect::<CoreResult<_>>()?
+            }
             _ => Vec::new(),
         })
     }
@@ -570,6 +597,20 @@ impl Mutation {
             Mutation::SupplierOpeningBalance(o) => {
                 if o.amount == 0 {
                     return Err(CoreError::Invalid("opening balance cannot be zero"));
+                }
+                Ok(Paisa::ZERO)
+            }
+            Mutation::StockMove(m) => {
+                if m.lines.is_empty() || m.lines.len() > 500 {
+                    return Err(CoreError::Invalid("a stock movement needs 1-500 lines"));
+                }
+                if m.lines.iter().any(|l| l.quantity <= 0 || l.unit_factor == 0) {
+                    return Err(CoreError::NonPositiveQuantity);
+                }
+                if m.party.as_ref().is_some_and(|p| p.chars().count() > 200)
+                    || m.reference.as_ref().is_some_and(|r| r.chars().count() > 100)
+                {
+                    return Err(CoreError::Invalid("party or reference is too long"));
                 }
                 Ok(Paisa::ZERO)
             }
@@ -647,6 +688,9 @@ pub struct ProductData {
     pub pack_units: Vec<PackUnitData>,
     #[serde(default = "yes")]
     pub active: bool,
+    /// Alert when stock falls to this many base units (0 = no alert).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reorder_level: Option<i64>,
 }
 
 fn yes() -> bool {
@@ -762,6 +806,36 @@ pub struct SupplierOpeningData {
     pub supplier_id: Uuid,
     /// Paisa; positive = the shop owes the supplier.
     pub amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StockDirection {
+    In,
+    Out,
+}
+
+/// Goods received or issued without a sale or supplier invoice: gate pass,
+/// transfer between shops, samples, goods for own use. Every movement keeps
+/// who it came from / went to and a reference number.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StockMoveData {
+    pub move_id: Uuid,
+    pub direction: StockDirection,
+    pub lines: Vec<StockMoveLine>,
+    /// Person, shop or company the goods came from / went to.
+    pub party: Option<String>,
+    /// Gate pass, bilty or delivery note number.
+    pub reference: Option<String>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StockMoveLine {
+    pub product_id: Uuid,
+    pub quantity: i64,
+    #[serde(default = "one")]
+    pub unit_factor: u32,
 }
 
 /// Counted stock differs from the system, damage, opening stock, etc.
@@ -1125,6 +1199,25 @@ mod tests {
     }
 
     #[test]
+    fn stock_moves_in_and_out() {
+        let p = Uuid::from_u128(5);
+        let mv = |direction, quantity| {
+            Mutation::StockMove(StockMoveData {
+                move_id: Uuid::nil(),
+                direction,
+                lines: vec![StockMoveLine { product_id: p, quantity, unit_factor: 12 }],
+                party: Some("Branch 2".into()),
+                reference: Some("GP-17".into()),
+                note: None,
+            })
+        };
+        assert_eq!(mv(StockDirection::In, 2).stock_effects().unwrap(), vec![(p, 24)]);
+        assert_eq!(mv(StockDirection::Out, 1).stock_effects().unwrap(), vec![(p, -12)]);
+        assert!(mv(StockDirection::Out, 0).receivable_delta().is_err());
+        assert_eq!(mv(StockDirection::In, 1).receivable_delta().unwrap(), Paisa::ZERO);
+    }
+
+    #[test]
     fn product_validation() {
         let p = ProductData {
             id: Uuid::nil(),
@@ -1142,6 +1235,7 @@ mod tests {
                 price: Some(16_000),
             }],
             active: true,
+            reorder_level: None,
         };
         assert!(p.validate().is_ok());
         assert!(
