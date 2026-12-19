@@ -396,11 +396,11 @@ fn plan(dir: &Path, report: &mut CandelaReport) -> Result<Plan, AdminError> {
                 .get(row, "Product_code")
                 .or_else(|| t.get(row, "Product_number"))
                 .map(str::to_owned);
-            if let Some(c) = &code {
-                if code_to_product.contains_key(c) || c.len() > 64 {
-                    report.warnings.push(format!("tblDefProducts line {line}: item code {c} used twice or too long; second one left without a code"));
-                    code = None;
-                }
+            if let Some(c) = &code
+                && (code_to_product.contains_key(c) || c.len() > 64)
+            {
+                report.warnings.push(format!("tblDefProducts line {line}: item code {c} used twice or too long; second one left without a code"));
+                code = None;
             }
             let cost = match t.get(row, "Average_cost").map(|c| (c, parse_money(c))) {
                 Some((_, Some((paisa, true)))) => Some(paisa),
