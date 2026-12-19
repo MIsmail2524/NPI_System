@@ -42,3 +42,7 @@ backup-key.txt
 **/android/key.properties
 **/*.jks
 **/*.keystore
+
+# Owner's previous system and real data: never commit
+RetailOS-*/
+retailos/
