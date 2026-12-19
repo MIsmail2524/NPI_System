@@ -1,6 +1,9 @@
 //! NPI System API server.
 
 pub mod config;
+pub mod db;
+pub mod installments;
+pub mod ledger;
 pub mod routes;
 
 use std::time::Duration;

@@ -6,11 +6,12 @@
 -- When the setting is missing, app_current_tenant() is NULL and every
 -- tenant-scoped policy matches no rows (fail closed).
 
+-- Roles are cluster-wide and parallel test databases may race to create it.
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'npi_app') THEN
-        CREATE ROLE npi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
-    END IF;
+    CREATE ROLE npi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+EXCEPTION
+    WHEN duplicate_object OR unique_violation THEN NULL;
 END
 $$;
 
