@@ -26,10 +26,9 @@
 
 ## BLOCKERS
 1. **Faulty RAM.** `cargo check`/`clippy` now usually work locally; full test builds and linking still crash. 13 kernel-logged crashes in the first 47 minutes after the 10:54 reboot; rustc hangs and crashes on every build; even `cargo clean` + rebuild fails 5/5 times. Local development is impossible until the memory is fixed (memtest86+, remove/reseat the SODIMM on the ThinkPad T14 Gen 1). CI is the only trustworthy build.
-2. **Android SDK licences** not accepted — owner must run `flutter doctor --android-licenses`.
 
 ## Toolchain status
-- Installed: Rust 1.100.1 (rustup, `~/.cargo`), pnpm 9, Flutter stable (`~/development/flutter`), Android cmdline-tools (`~/Android/Sdk`, no packages yet), JDK 21 (use `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; system default is 25), docker-compose-v2. System apt packages for Tauri installed.
+- Installed: Rust 1.100.1 (rustup, `~/.cargo`), pnpm 9, Flutter stable (`~/development/flutter`), Android SDK (`~/Android/Sdk`: platform-tools, platform 36, build-tools 36.1.0, licences accepted), JDK 21 (use `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; system default is 25), docker-compose-v2. System apt packages for Tauri installed.
 - Shell sessions started before the docker group change need `sg docker -c "..."`.
 
 ## Deferred
@@ -62,8 +61,12 @@
 | 2026-12-19 | Offline client logic lives in `crates/client` (no Tauri dependency) so CI can test it end-to-end; Tauri is a thin command layer | crates/client |
 | 2026-12-19 | Server sends each change's balance effect (`delta`) so the Flutter app needs no money rules | docs/SYNC.md |
 | 2026-12-19 | rusqlite pinned to 0.41 so it shares patched libsqlite3-sys 0.39 with sqlx (one `links = sqlite3` allowed) | crates/client/Cargo.toml |
+| 2026-12-20 | Candela import: skip impossible-dated sales; walk-in buyers stay in history only | BUSINESS-RULES.md |
+| 2026-12-20 | Photo storage: Cloudflare R2 recommended (S3-compatible, no egress fees) | docs/research/04-object-storage.md |
+| 2026-12-20 | Android SDK installed (platform 36, build-tools 36.1.0); `flutter doctor` clean | this file |
 | 2026-12-19 | Login resolves the shop via SECURITY DEFINER functions; tenants/devices/sessions are RLS-enabled but not FORCE'd so those functions can run before a tenant context exists | migration 4 |
 
 ## Next step
-1. Owner: submit the new WhatsApp templates in Meta (list in `docs/WHATSAPP.md`).
-2. Next features: Urdu bitmap receipts, attendance device, Bluetooth printing in the recovery app.
+1. When `00_all_columns.csv` arrives: map `tblProductItem`, `tblDefProductPrice`, receivables, stock snapshot and sales history in `candela.rs` (skip impossible dates; walk-ins history only).
+2. Owner: submit the new WhatsApp templates in Meta (list in `docs/WHATSAPP.md`).
+3. Next features: Urdu bitmap receipts, attendance device, Bluetooth printing in the recovery app.
