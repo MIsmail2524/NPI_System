@@ -18,10 +18,11 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 npi-core = { path = "../../../crates/core" }
 npi-client = { path = "../../../crates/client" }
-time = { version = "0.3.55", features = ["serde"] }
+time = { version = "0.3.55", features = ["serde", "local-offset"] }
 tokio = { version = "1.54.2", features = ["time"] }
 uuid = { version = "1.29.3", features = ["v7", "serde"] }
 tauri = { version = "2", features = [] }
+serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 
 [lints]
