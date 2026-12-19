@@ -574,7 +574,7 @@ async fn payment_messages(
 }
 
 /// Store an order and tell the shop on WhatsApp.
-pub(crate) async fn place_order(
+async fn place_order(
     conn: &mut PgConnection,
     auth: &AuthUser,
     o: &OrderData,
