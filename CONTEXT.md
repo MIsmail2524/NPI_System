@@ -28,7 +28,7 @@
 1. **Faulty RAM.** `cargo check`/`clippy` now usually work locally; full test builds and linking still crash. 13 kernel-logged crashes in the first 47 minutes after the 10:54 reboot; rustc hangs and crashes on every build; even `cargo clean` + rebuild fails 5/5 times. Local development is impossible until the memory is fixed (memtest86+, remove/reseat the SODIMM on the ThinkPad T14 Gen 1). CI is the only trustworthy build.
 
 ## Toolchain status
-- Installed: Rust 1.100.1 (rustup, `~/.cargo`), pnpm 9, Flutter stable (`~/development/flutter`), Android cmdline-tools (`~/Android/Sdk`, no packages yet), JDK 21 (use `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; system default is 25), docker-compose-v2. System apt packages for Tauri installed.
+- Installed: Rust 1.100.1 (rustup, `~/.cargo`), pnpm 9, Flutter stable (`~/development/flutter`), Android SDK (`~/Android/Sdk`: platform-tools, platform 36, build-tools 36.1.0, licences accepted), JDK 21 (use `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`; system default is 25), docker-compose-v2. System apt packages for Tauri installed.
 - Shell sessions started before the docker group change need `sg docker -c "..."`.
 
 ## Deferred
