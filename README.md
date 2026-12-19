@@ -8,7 +8,7 @@ Real-time, offline-first shop management for retailers who sell on cash, credit 
 - **Backend** (Rust + PostgreSQL): multi-tenant API, sync, WhatsApp Cloud API notifications.
 
 ## Status
-Planning. See [`CONTEXT.md`](CONTEXT.md) for current state and [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md) for phases.
+Phase 0 (foundations). See [`CONTEXT.md`](CONTEXT.md) for current state and [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md) for phases.
 
 ## Docs
 - [Engineering rules](AGENTS.md)
