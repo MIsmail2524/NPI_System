@@ -44,6 +44,12 @@ pub async fn create_shop(
     let hash = hash_password(owner_password)?;
     let tenant = Uuid::now_v7();
     let mut tx = db.begin().await?;
+    // Row-level security applies to the owner role in production: act
+    // inside the new shop's context.
+    sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+        .bind(tenant.to_string())
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("INSERT INTO tenants (id, name, code) VALUES ($1, $2, $3)")
         .bind(tenant)
         .bind(name.trim())
