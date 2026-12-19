@@ -163,6 +163,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
               ),
             ),
           IconButton(
+            tooltip: 'Promises',
+            icon: const Icon(Icons.event_note),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PromisesScreen(recovery: widget.recovery),
+              ),
+            ),
+          ),
+          IconButton(
             tooltip: 'Sync now',
             onPressed: _syncing ? null : _sync,
             icon: _syncing
@@ -398,6 +407,64 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         ),
                       ],
                     ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class PromisesScreen extends StatefulWidget {
+  const PromisesScreen({super.key, required this.recovery});
+  final Recovery recovery;
+
+  @override
+  State<PromisesScreen> createState() => _PromisesScreenState();
+}
+
+class _PromisesScreenState extends State<PromisesScreen> {
+  List<Map<String, Object?>>? _rows;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.recovery.promises().then(
+      (rows) => setState(() => _rows = rows),
+      onError: (Object e) => setState(() => _error = _friendly(e)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Promises')),
+      body: _error != null
+          ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!))
+          : rows == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              children: [
+                for (final p in rows)
+                  ListTile(
+                    title: Text(p['customer_name'] as String),
+                    subtitle: Text(
+                      '${p['promise_date']} · ${p['promise_amount'] == null ? 'any amount' : formatPaisa(p['promise_amount'] as int)}',
+                    ),
+                    trailing: Text(
+                      p['status'] as String,
+                      style: TextStyle(
+                        color: p['status'] == 'broken'
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                      ),
+                    ),
+                  ),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No promises.'),
                   ),
               ],
             ),

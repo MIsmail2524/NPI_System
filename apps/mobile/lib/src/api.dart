@@ -152,6 +152,25 @@ class Api {
     return _decode(r);
   }
 
+  Future<List<Object?>> getList(String path) async {
+    if (_access == null) await refresh();
+    var r = await _http.get(
+      _uri(path),
+      headers: {'authorization': 'Bearer $_access'},
+    );
+    if (r.statusCode == 401) {
+      await refresh();
+      r = await _http.get(
+        _uri(path),
+        headers: {'authorization': 'Bearer $_access'},
+      );
+    }
+    if (r.statusCode >= 400) {
+      await _decode(r);
+    }
+    return jsonDecode(r.body) as List<Object?>;
+  }
+
   Future<List<PushResult>> push(List<Map<String, Object?>> items) async {
     final body = await _authed(
       (h) => _http.post(

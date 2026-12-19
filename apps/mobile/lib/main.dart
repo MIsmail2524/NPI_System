@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'src/api.dart';
+import 'src/location.dart';
 import 'src/screens.dart';
 import 'src/secure_tokens.dart';
 import 'src/store.dart';
@@ -20,7 +21,11 @@ Future<void> main() async {
     databaseFactory,
     p.join(await getDatabasesPath(), 'npi_recovery.db'),
   );
-  final recovery = Recovery(store, Api(apiUrl, SecureTokenStore()));
+  final recovery = Recovery(
+    store,
+    Api(apiUrl, SecureTokenStore()),
+    locator: DeviceLocator(),
+  );
   runApp(App(recovery: recovery));
 }
 

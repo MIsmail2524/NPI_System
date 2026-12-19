@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:npi_recovery/src/api.dart';
+import 'package:npi_recovery/src/location.dart';
 import 'package:npi_recovery/src/store.dart';
 import 'package:npi_recovery/src/sync.dart';
 import 'package:npi_recovery/src/wire.dart';
@@ -116,7 +117,12 @@ class FakeServer {
   });
 }
 
-Future<(Recovery, FakeServer)> setup() async {
+class FakeLocator implements Locator {
+  @override
+  Future<Position6?> current() async => Position6(24860734, 67001137, 12);
+}
+
+Future<(Recovery, FakeServer)> setup({Locator? locator}) async {
   sqfliteFfiInit();
   final store = await Store.open(
     databaseFactoryFfi,
@@ -136,7 +142,12 @@ Future<(Recovery, FakeServer)> setup() async {
     'customer_id': customerId,
   }, delta: 500000);
   final api = Api('http://server', MemoryTokenStore(), client: server.client());
-  final app = Recovery(store, api, clock: () => DateTime.utc(2027, 1, 15, 12));
+  final app = Recovery(
+    store,
+    api,
+    clock: () => DateTime.utc(2027, 1, 15, 12),
+    locator: locator,
+  );
   await app.login('shop-a', '03000000003', 'secret');
   return (app, server);
 }
@@ -212,5 +223,37 @@ void main() {
     );
     await expectLater(app.collectPayment('unknown', 100), throwsStateError);
     expect(await app.store.pendingCount(), 0);
+  });
+
+  test('visits carry GPS when available, never block without it', () async {
+    final (app, server) = await setup(locator: FakeLocator());
+    await app.sync();
+    final pushed = <Map<String, Object?>>[];
+    await app.recordVisit(customerId, VisitOutcome.notHome);
+    pushed.addAll(await app.store.pending(10));
+    final data = (pushed.single['mutation'] as Map)['data'] as Map;
+    expect(data['latitude_e6'], 24860734);
+    expect(data['longitude_e6'], 67001137);
+    expect(data['accuracy_m'], 12);
+
+    final (plain, _) = await setup();
+    await plain.sync();
+    await plain.recordVisit(customerId, VisitOutcome.refused);
+    final item = (await plain.store.pending(10)).single;
+    expect(((item['mutation'] as Map)['data'] as Map)['latitude_e6'], isNull);
+  });
+
+  test('promises come from the server report', () async {
+    final (app, _) = await setup();
+    final list = await app.promises();
+    expect(list.single['status'], 'upcoming');
+  });
+
+  test('microdegree conversion rejects impossible positions', () {
+    final p = toPosition6(24.860734, 67.001137, 12.4)!;
+    expect(p.latitudeE6, 24860734);
+    expect(p.longitudeE6, 67001137);
+    expect(p.accuracyM, 12);
+    expect(toPosition6(95, 0, 1), isNull);
   });
 }
