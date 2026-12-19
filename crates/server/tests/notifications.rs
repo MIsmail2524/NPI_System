@@ -179,7 +179,12 @@ async fn agent_order_reaches_the_shop_on_whatsapp(db: PgPool) {
         .collect();
     assert_eq!(
         params,
-        ["1", "Ali Raza", "2 dz Door hinge, 1 box Screws", "User agent (agent)"]
+        [
+            "1",
+            "Ali Raza",
+            "2 dz Door hinge, 1 box Screws",
+            "User agent (agent)"
+        ]
     );
 
     // The counter sees the order and can close it.
