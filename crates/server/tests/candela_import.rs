@@ -1,5 +1,5 @@
 //! Candela importer against made-up rows shaped like the real export.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::type_complexity)]
 
 use std::path::PathBuf;
 
