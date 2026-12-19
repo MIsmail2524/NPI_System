@@ -49,7 +49,8 @@ jobs:
         run: mkdir -p apps/desktop/dist && echo '<!doctype html>' > apps/desktop/dist/index.html
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      # --nocapture prints the performance timings measured by tests.
+      - run: cargo test --workspace --locked -- --nocapture
 
   rust-security:
     name: Rust dependencies (deny + audit)
@@ -81,6 +82,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
       - run: pnpm build
       - run: pnpm audit --audit-level high --prod
 
