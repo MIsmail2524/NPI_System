@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod auth;
 pub mod config;
+pub mod customer;
 pub mod db;
 pub mod error;
 pub mod installments;
@@ -110,6 +111,14 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/orders/{id}/status",
             post(routes::notifications::set_order_status),
+        )
+        .route("/customer/code", post(customer::request_code))
+        .route("/customer/login", post(customer::login))
+        .route("/customer/logout", post(customer::logout))
+        .route("/customer/statement", get(customer::statement))
+        .route(
+            "/customer/orders",
+            get(customer::my_orders).post(customer::place_order),
         )
         .route(
             "/webhooks/whatsapp",
