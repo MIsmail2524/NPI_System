@@ -7,6 +7,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Replaced unmaintained `chrono` with `time` (RUSTSEC-2026-0543); pinned patched `libsqlite3-sys` (RUSTSEC-2026-0459).
 
 ### Added
+- Auth (Phase 2): Argon2id login with lockout, devices with bill prefixes, rotating opaque tokens with reuse detection, roles, audit of logins; sync push/pull/stream.
+- Desktop MVP (Phase 3): `npi-client` offline store (SQLite + outbox + full-text customer search) and sync engine; Tauri commands; login, customers, statements, payments, billing and installment-sale screens; integer-only money parsing.
+- Recovery app (Phase 4): Flutter offline store and sync, customer list, statement, payment collection, visit outcomes and promises; server `visit` mutation; server-computed balance effect and customer on every change; agents limited to assigned customers.
 - Money core (`npi-core`): paisa money type with one rounding rule, pack units, double-entry ledger with reversals, posting rules, installment schedules with FIFO allocation and ageing (`docs/MONEY.md`).
 - Database: tenant-scoped customers, products, ledger, balance cache, installment plans/dues/payments and audit log; row-level security on every table; append-only and balance checks enforced by PostgreSQL.
 - Server: tenant transactions, idempotent ledger writes, installment sale/payment/status.

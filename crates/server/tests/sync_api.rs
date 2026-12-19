@@ -530,3 +530,93 @@ async fn bills_post_to_ledger_and_enforce_rules(db: PgPool) {
     .await;
     assert_eq!(statuses(&r), ["applied"]);
 }
+
+fn visit(customer: Uuid, outcome: &str, promise_date: Option<&str>) -> Value {
+    item(
+        "visit",
+        json!({
+            "visit_id": Uuid::now_v7(), "customer_id": customer, "outcome": outcome,
+            "promise_date": promise_date, "promise_amount": 50_000, "note": "Will pay Friday",
+            "latitude_e6": 24_860_734, "longitude_e6": 67_001_137, "accuracy_m": 12,
+        }),
+    )
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn agents_record_visits_and_promises(db: PgPool) {
+    let s = shop(&db, "shop-a").await;
+    let (app, _) = router(db.clone());
+    let owner = login(&app, "shop-a", OWNER_PHONE, Uuid::now_v7()).await;
+    let agent = login(&app, "shop-a", AGENT_PHONE, Uuid::now_v7()).await;
+    let (mine, other) = (Uuid::now_v7(), Uuid::now_v7());
+    push(
+        &app,
+        &owner.access_token,
+        &[
+            assigned_customer(mine, "Mine", s.agent),
+            customer(other, "Other"),
+        ],
+    )
+    .await;
+
+    let r = push(
+        &app,
+        &agent.access_token,
+        &[
+            visit(mine, "promise", Some("2027-02-05")),
+            visit(mine, "not_home", None),
+            visit(mine, "promise", None),  // promise without date
+            visit(other, "refused", None), // not assigned
+        ],
+    )
+    .await;
+    assert_eq!(statuses(&r), ["applied", "applied", "rejected", "rejected"]);
+
+    // A malformed mutation makes the request itself invalid (422), so a
+    // client bug can never be half-applied.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/sync/push",
+        Some(&agent.access_token),
+        Some(json!({ "mutations": [visit(mine, "teleported", None)] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let promises: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM visits WHERE outcome = 'promise' AND promise_date = '2027-02-05'",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(promises, 1);
+    let agent_of_visits: Vec<Uuid> = sqlx::query_scalar("SELECT DISTINCT agent_id FROM visits")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    assert_eq!(agent_of_visits, vec![s.agent]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn pulled_changes_carry_the_balance_effect(db: PgPool) {
+    shop(&db, "shop-a").await;
+    let (app, _) = router(db);
+    let cashier = login(&app, "shop-a", CASHIER_PHONE, Uuid::now_v7()).await;
+    let c = Uuid::now_v7();
+    let prefix = cashier.device.bill_prefix.clone();
+    push(
+        &app,
+        &cashier.access_token,
+        &[
+            customer(c, "Ali"),
+            bill(&format!("{prefix}-000001"), Some(c), 2, 15_000, 500, 10_000),
+            payment(c, 4_000),
+        ],
+    )
+    .await;
+    let p = pull(&app, &cashier.access_token, 0).await;
+    let deltas: Vec<Option<i64>> = p.changes.iter().map(|c| c.delta).collect();
+    assert_eq!(deltas, [Some(0), Some(19_500), Some(-4_000)]);
+    assert!(p.changes.iter().all(|x| x.customer_id == Some(c)));
+}

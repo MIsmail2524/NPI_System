@@ -1,0 +1,32 @@
+[
+  {
+    "idempotency_key": "0190f8a4-0000-7000-8000-000000000001",
+    "occurred_at": "2027-01-15T10:30:00Z",
+    "mutation": {
+      "type": "payment",
+      "data": {
+        "payment_id": "0190f8a4-0000-7000-8000-000000000002",
+        "customer_id": "0190f8a4-0000-7000-8000-0000000000c1",
+        "amount": 150050
+      }
+    }
+  },
+  {
+    "idempotency_key": "0190f8a4-0000-7000-8000-000000000003",
+    "occurred_at": "2027-01-15T10:31:00Z",
+    "mutation": {
+      "type": "visit",
+      "data": {
+        "visit_id": "0190f8a4-0000-7000-8000-000000000004",
+        "customer_id": "0190f8a4-0000-7000-8000-0000000000c1",
+        "outcome": "promise",
+        "promise_date": "2027-01-22",
+        "promise_amount": 500000,
+        "note": "Will pay after salary",
+        "latitude_e6": null,
+        "longitude_e6": null,
+        "accuracy_m": null
+      }
+    }
+  }
+]

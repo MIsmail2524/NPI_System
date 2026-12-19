@@ -1,13 +1,33 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 
-void main() {
-  runApp(const App());
+import 'src/api.dart';
+import 'src/screens.dart';
+import 'src/secure_tokens.dart';
+import 'src/store.dart';
+import 'src/sync.dart';
+
+/// API address, set at build time: --dart-define=NPI_API_URL=https://...
+const apiUrl = String.fromEnvironment(
+  'NPI_API_URL',
+  defaultValue: 'http://10.0.2.2:8080',
+);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await Store.open(
+    databaseFactory,
+    p.join(await getDatabasesPath(), 'npi_recovery.db'),
+  );
+  final recovery = Recovery(store, Api(apiUrl, SecureTokenStore()));
+  runApp(App(recovery: recovery));
 }
 
-/// Root widget. Real screens arrive in later phases (see docs/plan/ROADMAP.md).
 class App extends StatelessWidget {
-  const App({super.key});
+  const App({super.key, required this.recovery});
 
+  final Recovery recovery;
   static const title = 'NPI Recovery';
 
   @override
@@ -19,18 +39,7 @@ class App extends StatelessWidget {
         colorSchemeSeed: const Color(0xFF1F6F5C),
         brightness: Brightness.dark,
       ),
-      home: const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, style: TextStyle(fontSize: 24)),
-              SizedBox(height: 8),
-              Text('Recovery app for field agents'),
-            ],
-          ),
-        ),
-      ),
+      home: LoginScreen(recovery: recovery),
     );
   }
 }

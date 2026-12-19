@@ -1,0 +1,406 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'api.dart';
+import 'money.dart';
+import 'store.dart';
+import 'sync.dart';
+import 'wire.dart';
+
+String _friendly(Object e) => switch (e) {
+  ApiException(status: 401) => 'Wrong shop code, phone or password.',
+  ApiException(code: 'device_revoked') =>
+    'This phone has been blocked by the owner.',
+  NotLoggedIn() => 'Please log in again.',
+  ApiException() => e.toString(),
+  _ => 'No connection. Your work is saved on the phone and will sync later.',
+};
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key, required this.recovery});
+  final Recovery recovery;
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _shop = TextEditingController();
+  final _phone = TextEditingController();
+  final _password = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  Future<void> _login() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.recovery.login(
+        _shop.text.trim(),
+        _phone.text.trim(),
+        _password.text,
+      );
+      if (!mounted) return;
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => CustomersScreen(recovery: widget.recovery),
+        ),
+      );
+    } catch (e) {
+      setState(() => _error = _friendly(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const SizedBox(height: 48),
+            Text(
+              'NPI Recovery',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: 24),
+            TextField(
+              controller: _shop,
+              decoration: const InputDecoration(labelText: 'Shop code'),
+            ),
+            TextField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Phone'),
+            ),
+            TextField(
+              controller: _password,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _busy ? null : _login,
+              child: Text(_busy ? 'Signing in…' : 'Sign in'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CustomersScreen extends StatefulWidget {
+  const CustomersScreen({super.key, required this.recovery});
+  final Recovery recovery;
+
+  @override
+  State<CustomersScreen> createState() => _CustomersScreenState();
+}
+
+class _CustomersScreenState extends State<CustomersScreen> {
+  List<CustomerRow> _rows = [];
+  String _query = '';
+  int _pending = 0;
+  String? _message;
+  bool _syncing = false;
+
+  Store get _store => widget.recovery.store;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  Future<void> _reload() async {
+    final rows = await _store.customers(query: _query);
+    final pending = await _store.pendingCount();
+    if (mounted) {
+      setState(() {
+        _rows = rows;
+        _pending = pending;
+      });
+    }
+  }
+
+  Future<void> _sync() async {
+    setState(() => _syncing = true);
+    try {
+      final r = await widget.recovery.sync();
+      _message = r.rejected > 0
+          ? '${r.rejected} item(s) refused by the shop — see the list.'
+          : 'Up to date.';
+    } catch (e) {
+      _message = _friendly(e);
+    }
+    _syncing = false;
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My customers'),
+        actions: [
+          if (_pending > 0)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text('$_pending to send'),
+              ),
+            ),
+          IconButton(
+            tooltip: 'Sync now',
+            onPressed: _syncing ? null : _sync,
+            icon: _syncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _sync,
+        child: ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Search name, phone or area',
+                ),
+                onChanged: (v) {
+                  _query = v;
+                  _reload();
+                },
+              ),
+            ),
+            if (_message != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(_message!),
+              ),
+            for (final c in _rows)
+              ListTile(
+                title: Text(c.name),
+                subtitle: Text(
+                  [c.phone, c.area].whereType<String>().join(' · '),
+                ),
+                trailing: Text(
+                  formatPaisa(c.balance),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: c.balance > 0
+                        ? Theme.of(context).colorScheme.error
+                        : null,
+                  ),
+                ),
+                onTap: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CustomerScreen(
+                        recovery: widget.recovery,
+                        customerId: c.id,
+                      ),
+                    ),
+                  );
+                  await _reload();
+                },
+              ),
+            if (_rows.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No customers yet. Pull down to sync.'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CustomerScreen extends StatefulWidget {
+  const CustomerScreen({
+    super.key,
+    required this.recovery,
+    required this.customerId,
+  });
+  final Recovery recovery;
+  final String customerId;
+
+  @override
+  State<CustomerScreen> createState() => _CustomerScreenState();
+}
+
+class _CustomerScreenState extends State<CustomerScreen> {
+  CustomerRow? _customer;
+  List<StatementLine> _lines = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final store = widget.recovery.store;
+    final c = await store.customer(widget.customerId);
+    final lines = await store.statement(widget.customerId);
+    if (mounted) {
+      setState(() {
+        _customer = c;
+        _lines = lines;
+      });
+    }
+  }
+
+  Future<void> _collect() async {
+    final controller = TextEditingController();
+    final amount = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Collect payment'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Amount (Rs)'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, parseRupees(controller.text)),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (amount == null) return;
+    if (amount <= 0) {
+      _snack('Enter an amount like 1500 or 1500.50');
+      return;
+    }
+    await widget.recovery.collectPayment(widget.customerId, amount);
+    _snack('Saved ${formatPaisa(amount)}. It will sync automatically.');
+    await _load();
+  }
+
+  Future<void> _visit(VisitOutcome outcome) async {
+    DateTime? date;
+    if (outcome == VisitOutcome.promise) {
+      date = await showDatePicker(
+        context: context,
+        firstDate: DateTime.now(),
+        lastDate: DateTime.now().add(const Duration(days: 90)),
+      );
+      if (date == null) return;
+    }
+    await widget.recovery.recordVisit(
+      widget.customerId,
+      outcome,
+      promiseDate: date,
+    );
+    _snack('Visit saved.');
+    await _load();
+  }
+
+  void _snack(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  static const _labels = {
+    'bill': 'Bill',
+    'payment': 'Payment',
+    'installment_sale': 'Installment sale',
+    'installment_payment': 'Installment payment',
+    'visit': 'Visit',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _customer;
+    return Scaffold(
+      appBar: AppBar(title: Text(c?.name ?? '')),
+      body: c == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Owes ${formatPaisa(c.balance)}',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                if (c.phone != null) Text(c.phone!),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _collect,
+                  icon: const Icon(Icons.payments),
+                  label: const Text('Collect payment'),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => _visit(VisitOutcome.promise),
+                      child: const Text('Promise to pay'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => _visit(VisitOutcome.notHome),
+                      child: const Text('Not home'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => _visit(VisitOutcome.refused),
+                      child: const Text('Refused'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => _visit(VisitOutcome.shifted),
+                      child: const Text('Shifted'),
+                    ),
+                  ],
+                ),
+                const Divider(height: 32),
+                for (final l in _lines.reversed)
+                  ListTile(
+                    dense: true,
+                    title: Text(_labels[l.kind] ?? l.kind),
+                    subtitle: Text(l.occurredAt.substring(0, 10)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (l.delta != 0) Text(formatPaisa(l.delta)),
+                        const SizedBox(width: 8),
+                        Icon(
+                          l.synced ? Icons.cloud_done : Icons.cloud_upload,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}

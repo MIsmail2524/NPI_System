@@ -245,6 +245,37 @@ async fn apply(
                 customer_id: Some(customer),
             })
         }
+        Mutation::Visit(v) => {
+            v.validate().map_err(|e| reject(e.to_string()))?;
+            check_customer(conn, auth, v.customer_id).await?;
+            sqlx::query(
+                "INSERT INTO visits (id, tenant_id, customer_id, agent_id, outcome, promise_date,
+                                     promise_amount, note, latitude_e6, longitude_e6, accuracy_m,
+                                     occurred_at, device_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+            )
+            .bind(v.visit_id)
+            .bind(auth.tenant_id)
+            .bind(v.customer_id)
+            .bind(auth.user_id)
+            .bind(v.outcome.as_str())
+            .bind(v.promise_date)
+            .bind(v.promise_amount)
+            .bind(v.note.as_deref().map(str::trim))
+            .bind(v.latitude_e6)
+            .bind(v.longitude_e6)
+            .bind(v.accuracy_m.map(i64::from))
+            .bind(item.occurred_at)
+            .bind(auth.device_id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(Applied {
+                entity: "visit",
+                entity_id: v.visit_id,
+                op: "insert",
+                customer_id: Some(v.customer_id),
+            })
+        }
         Mutation::Bill(b) => {
             require(auth, STAFF)?;
             apply_bill(conn, auth, b, &meta).await?;
@@ -335,9 +366,14 @@ async fn apply_item(
     let applied = apply(conn, auth, item).await?;
     let seq = next_seq(conn, auth.tenant_id).await?;
     let payload = serde_json::to_value(&item.mutation).map_err(|e| reject(e.to_string()))?;
+    let delta = item
+        .mutation
+        .receivable_delta()
+        .map_err(|e| reject(e.to_string()))?
+        .get();
     sqlx::query(
-        "INSERT INTO changes (tenant_id, seq, entity, entity_id, op, payload, device_id, customer_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO changes (tenant_id, seq, entity, entity_id, op, payload, device_id, customer_id, delta)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(auth.tenant_id)
     .bind(seq)
@@ -347,6 +383,7 @@ async fn apply_item(
     .bind(payload)
     .bind(auth.device_id)
     .bind(applied.customer_id)
+    .bind(delta)
     .execute(&mut *conn)
     .await?;
     sqlx::query("INSERT INTO sync_receipts (tenant_id, idempotency_key, seq) VALUES ($1, $2, $3)")
@@ -461,6 +498,8 @@ struct ChangeRow {
     payload: serde_json::Value,
     device_id: Option<Uuid>,
     created_at: OffsetDateTime,
+    delta: Option<i64>,
+    customer_id: Option<Uuid>,
 }
 
 impl From<ChangeRow> for Change {
@@ -473,6 +512,8 @@ impl From<ChangeRow> for Change {
             payload: r.payload,
             device_id: r.device_id,
             created_at: r.created_at,
+            delta: r.delta,
+            customer_id: r.customer_id,
         }
     }
 }
@@ -491,7 +532,7 @@ pub async fn pull(
     // Agents only receive changes about customers assigned to them.
     let agent = (auth.role == Role::Agent).then_some(auth.user_id);
     let rows: Vec<ChangeRow> = sqlx::query_as(
-        "SELECT seq, entity, entity_id, op, payload, device_id, created_at
+        "SELECT seq, entity, entity_id, op, payload, device_id, created_at, delta, customer_id
            FROM changes c
           WHERE tenant_id = $1 AND seq > $2
             AND ($4::uuid IS NULL OR c.customer_id IN (
