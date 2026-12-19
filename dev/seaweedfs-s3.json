@@ -3,7 +3,7 @@
     {
       "name": "dev",
       "credentials": [
-        { "accessKey": "npi_dev_access_key", "secretKey": "npi_dev_secret_key" }
+        { "accessKey": "retailos_dev_access_key", "secretKey": "retailos_dev_secret_key" }
       ],
       "actions": ["Admin", "Read", "Write", "List", "Tagging"]
     }
