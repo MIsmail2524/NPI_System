@@ -373,6 +373,33 @@ fn send_to_printer(printer: &str, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+/// Online calls the UI may make, by path prefix. Everything else is refused.
+const ONLINE_PATHS: &[&str] = &[
+    "/v1/staff",
+    "/v1/devices",
+    "/v1/me/password",
+    "/v1/orders",
+    "/v1/notifications",
+    "/v1/notification-recipients",
+    "/v1/settings/whatsapp",
+];
+
+#[tauri::command]
+async fn online(
+    client: State<'_, Shared>,
+    method: String,
+    path: String,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let allowed = ONLINE_PATHS.iter().any(|p| {
+        path == *p || path.starts_with(&format!("{p}/")) || path.starts_with(&format!("{p}?"))
+    });
+    if !allowed || path.contains("..") || !["GET", "POST", "PUT"].contains(&method.as_str()) {
+        return Err("not allowed".into());
+    }
+    client.request_json(&method, &path, body).await.map_err(msg)
+}
+
 /// Sync every 20 seconds while logged in; tell the UI when something changed.
 fn spawn_background_sync(app: tauri::AppHandle, client: Shared) {
     tauri::async_runtime::spawn(async move {
@@ -434,6 +461,7 @@ pub fn run() {
             set_printer,
             receipt_preview,
             print_receipt,
+            online,
         ])
         .run(tauri::generate_context!());
     if let Err(err) = result {

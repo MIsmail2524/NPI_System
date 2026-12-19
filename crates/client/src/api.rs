@@ -188,6 +188,16 @@ impl Api {
         self.authed(Method::PUT, path, Some(body)).await
     }
 
+    /// Authenticated call to an online-only endpoint.
+    pub async fn request_json(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> ClientResult<serde_json::Value> {
+        self.authed(method, path, body).await
+    }
+
     pub async fn push(&self, items: &[PushItem]) -> ClientResult<PushResponse> {
         self.authed(
             Method::POST,
