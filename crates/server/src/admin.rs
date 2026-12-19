@@ -31,6 +31,28 @@ pub enum AdminError {
     Other(#[from] anyhow::Error),
 }
 
+/// The shop's tenant id and its first active owner. Users are only visible
+/// inside the shop's context (row-level security applies to the database
+/// owner role in production), so the shop is resolved first.
+pub async fn shop_owner(db: &PgPool, shop_code: &str) -> Result<(Uuid, Uuid), AdminError> {
+    let code = shop_code.trim().to_lowercase();
+    let tenant: Option<Uuid> = sqlx::query_scalar("SELECT id FROM tenants WHERE code = $1")
+        .bind(&code)
+        .fetch_optional(db)
+        .await?;
+    let tenant = tenant.ok_or_else(|| AdminError::Invalid(format!("no shop with code {code}")))?;
+    let mut tx = crate::db::begin_tenant(db, tenant).await?;
+    let owner: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM users WHERE role = 'owner' AND active ORDER BY created_at LIMIT 1",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let owner =
+        owner.ok_or_else(|| AdminError::Invalid(format!("no active owner for shop {code}")))?;
+    Ok((tenant, owner))
+}
+
 /// Create a shop with its owner account. Returns the tenant id.
 pub async fn create_shop(
     db: &PgPool,
@@ -249,15 +271,7 @@ pub async fn import_customers(
         return Ok(report);
     }
 
-    let owner: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT t.id, u.id FROM tenants t JOIN users u ON u.tenant_id = t.id
-          WHERE t.code = $1 AND u.role = 'owner' AND u.active ORDER BY u.created_at LIMIT 1",
-    )
-    .bind(shop_code.trim().to_lowercase())
-    .fetch_optional(db)
-    .await?;
-    let (tenant_id, owner_id) = owner
-        .ok_or_else(|| AdminError::Invalid(format!("no active owner for shop {shop_code}")))?;
+    let (tenant_id, owner_id) = shop_owner(db, shop_code).await?;
     let auth = AuthUser {
         session_id: Uuid::nil(),
         tenant_id,
