@@ -1,0 +1,31 @@
+# Local development stack only. Never use these credentials anywhere else.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-npi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-npi_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-npi}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # S3-compatible object storage for development (production uses R2/B2).
+  s3:
+    image: chrislusf/seaweedfs:4.58
+    command: server -dir=/data -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json -volume.max=0 -master.volumeSizeLimitMB=256
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - s3data:/data
+      - ./dev/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+volumes:
+  pgdata:
+  s3data:

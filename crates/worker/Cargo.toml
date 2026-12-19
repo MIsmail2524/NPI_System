@@ -1,0 +1,15 @@
+[package]
+name = "npi-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+tracing = "0.1.45"
+tracing-subscriber = "0.3.24"
+
+[lints]
+workspace = true

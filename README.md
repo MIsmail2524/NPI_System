@@ -8,12 +8,31 @@ Real-time, offline-first shop management for retailers who sell on cash, credit 
 - **Backend** (Rust + PostgreSQL): multi-tenant API, sync, WhatsApp Cloud API notifications.
 
 ## Status
-Planning. See [`CONTEXT.md`](CONTEXT.md) for current state and [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md) for phases.
+Phase 0 (foundations). See [`CONTEXT.md`](CONTEXT.md) for current state and [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md) for phases.
 
 ## Docs
 - [Engineering rules](AGENTS.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Performance](docs/PERFORMANCE.md)
 - [Features](docs/plan/FEATURES.md) · [Decisions](docs/decisions/) · [Research](docs/research/)
 
-## Setup
-Added in Phase 0.
+## Repository layout
+```
+crates/core      shared money/ledger/schedule rules (no I/O)
+crates/server    Axum API + PostgreSQL migrations
+crates/worker    background jobs (notifications, reminders)
+apps/desktop     Tauri 2 + React desktop app
+apps/mobile      Flutter recovery app (agents)
+apps/customer    Flutter customer app (Android + web)
+docs/            plans, decisions, research, architecture
+```
+
+## Setup (Ubuntu)
+1. System packages: `sudo apt install build-essential pkg-config libssl-dev libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev openjdk-21-jdk docker-compose-v2`
+2. Rust: install via [rustup](https://rustup.rs), then `cargo install --locked cargo-deny cargo-audit sqlx-cli`
+3. Node 24 + pnpm 9 (`npm i -g pnpm@9`)
+4. Flutter stable (+ Android SDK for mobile builds)
+5. `make setup` (creates `.env` from `.env.example`, installs app dependencies)
+6. `make dev-up` (Postgres + S3 storage in Docker)
+7. `make server` → open http://127.0.0.1:8080/v1/health
+8. `make desktop` to run the desktop app
+9. `make check` before pushing (same checks as CI)

@@ -1,0 +1,22 @@
+:root {
+  --bg: #f7f7f5;
+  --fg: #1c1c1a;
+  font-family: system-ui, "Segoe UI", "Noto Nastaliq Urdu", sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --fg: #ececea;
+  }
+}
+
+body {
+  margin: 0;
+}
+
+.app-shell {
+  padding: 2rem;
+}
