@@ -508,8 +508,8 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let api_url =
-                std::env::var("RETAILOS_API_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+            let api_url = std::env::var("RETAILOS_API_URL")
+                .unwrap_or_else(|_| "http://127.0.0.1:8080".into());
             let client: Shared = Arc::new(Client::open(Some(&dir.join("retailos.db")), &api_url)?);
             spawn_background_sync(app.handle().clone(), client.clone());
             app.manage(client);

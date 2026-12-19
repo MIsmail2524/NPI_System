@@ -146,7 +146,9 @@ async fn dry_run_then_commit_then_rerun(db: PgPool) {
             .unwrap();
     assert_eq!(stock, [7, 120]);
 
-    let mut tx = retailos_server::db::begin_tenant(&db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, tenant)
+        .await
+        .unwrap();
     let opening = balance(&mut tx, tenant, Account::OpeningEquity)
         .await
         .unwrap();

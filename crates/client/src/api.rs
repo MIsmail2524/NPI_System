@@ -4,8 +4,8 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use retailos_core::sync::{PullResponse, PushItem, PushResponse};
 use reqwest::{Method, StatusCode};
+use retailos_core::sync::{PullResponse, PushItem, PushResponse};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

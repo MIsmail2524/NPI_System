@@ -59,9 +59,13 @@ async fn main() -> Result<()> {
                 _ => bail!("{USAGE}"),
             };
             let commit = args.get(3).map(String::as_str) == Some("--commit");
-            let report =
-                retailos_server::candela::import_candela(&db, code, std::path::Path::new(dir), commit)
-                    .await?;
+            let report = retailos_server::candela::import_candela(
+                &db,
+                code,
+                std::path::Path::new(dir),
+                commit,
+            )
+            .await?;
             println!("{}", serde_json::to_string_pretty(&report)?);
             if commit && !report.committed {
                 bail!("import not committed: fix the skipped or rejected rows above");

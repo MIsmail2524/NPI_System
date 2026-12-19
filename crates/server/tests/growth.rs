@@ -242,7 +242,10 @@ async fn recovery_schedule_reminders_and_summary(db: PgPool) {
     );
 
     // The worker job only runs for shops that turned reminders on.
-    assert_eq!(retailos_server::recovery::run_reminders(&db).await.unwrap(), 0);
+    assert_eq!(
+        retailos_server::recovery::run_reminders(&db).await.unwrap(),
+        0
+    );
 
     // The agent collects: the customer drops off today's list.
     let r = push(

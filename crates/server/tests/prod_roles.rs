@@ -124,7 +124,9 @@ async fn full_flow_as_a_non_superuser_owner(admin_pool: PgPool) {
     assert!(statuses.iter().all(|s| *s == "applied"), "{body}");
 
     // Balance cache matches the ledger and RLS still isolates shops.
-    let mut tx = retailos_server::db::begin_tenant(&db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, tenant)
+        .await
+        .unwrap();
     assert_eq!(
         retailos_server::ledger::balance_mismatches(&mut tx)
             .await

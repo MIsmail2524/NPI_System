@@ -200,7 +200,9 @@ async fn roles_are_enforced_and_agent_cash_is_tracked(db: PgPool) {
             .contains("role agent")
     );
 
-    let mut tx = retailos_server::db::begin_tenant(&db, s.tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, s.tenant)
+        .await
+        .unwrap();
     assert_eq!(
         balance(&mut tx, s.tenant, Account::AgentCash(s.agent))
             .await
@@ -496,7 +498,9 @@ async fn bills_post_to_ledger_and_enforce_rules(db: PgPool) {
     );
 
     assert_eq!(receivable(&db, s.tenant, c).await, 19_500);
-    let mut tx = retailos_server::db::begin_tenant(&db, s.tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(&db, s.tenant)
+        .await
+        .unwrap();
     assert_eq!(
         balance(&mut tx, s.tenant, Account::Cash).await.unwrap(),
         15_000
