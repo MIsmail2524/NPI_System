@@ -230,6 +230,7 @@ pub fn parse_customers(csv_text: &str) -> (Vec<(ImportRow, CustomerData)>, Vec<I
             address: get(col("address")),
             area: get(col("area")),
             assigned_agent_id: None,
+            ..CustomerData::default()
         };
         rows.push((
             ImportRow {

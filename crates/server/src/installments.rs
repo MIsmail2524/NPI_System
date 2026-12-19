@@ -66,6 +66,7 @@ pub async fn create_plan(
             markup: amounts.markup,
             tax: Paisa::ZERO,
             paid_now: amounts.advance,
+            paid_bank: Paisa::ZERO,
             customer: Some(plan.customer_id),
         },
     )?;
