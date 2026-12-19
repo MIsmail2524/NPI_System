@@ -1,0 +1,21 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:npi_recovery/src/money.dart';
+
+void main() {
+  test('parses rupees exactly, without doubles', () {
+    expect(parseRupees('1234'), 123400);
+    expect(parseRupees('1,234.5'), 123450);
+    expect(parseRupees('0.29'), 29);
+    expect(parseRupees('4.35'), 435);
+    for (final bad in ['', '-5', '1.234', 'abc', '1e3']) {
+      expect(parseRupees(bad), isNull, reason: bad);
+    }
+  });
+
+  test('formats paisa', () {
+    expect(formatPaisa(123450), 'Rs 1,234.50');
+    expect(formatPaisa(-1500), '-Rs 15.00');
+    expect(formatPaisa(5), 'Rs 0.05');
+    expect(formatPaisa(100000000), 'Rs 1,000,000.00');
+  });
+}

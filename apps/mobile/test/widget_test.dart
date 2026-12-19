@@ -1,10 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:npi_recovery/main.dart';
+import 'package:npi_recovery/src/api.dart';
+import 'package:npi_recovery/src/store.dart';
+import 'package:npi_recovery/src/sync.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
-  testWidgets('shows the app title', (tester) async {
-    await tester.pumpWidget(const App());
-    expect(find.text(App.title), findsOneWidget);
+  testWidgets('shows the login screen', (tester) async {
+    sqfliteFfiInit();
+    final store = await tester.runAsync(
+      () => Store.open(databaseFactoryFfi, inMemoryDatabasePath),
+    );
+    final recovery = Recovery(
+      store!,
+      Api('http://localhost', MemoryTokenStore()),
+    );
+    await tester.pumpWidget(App(recovery: recovery));
+    expect(find.text('NPI Recovery'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
   });
 }
