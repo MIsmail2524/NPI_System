@@ -32,6 +32,8 @@ pub enum Role {
     Manager,
     Cashier,
     Agent,
+    /// A shop's customer using the customer app (orders only).
+    Customer,
 }
 
 impl Role {
@@ -41,6 +43,7 @@ impl Role {
             "manager" => Some(Role::Manager),
             "cashier" => Some(Role::Cashier),
             "agent" => Some(Role::Agent),
+            "customer" => Some(Role::Customer),
             _ => None,
         }
     }
@@ -51,6 +54,7 @@ impl Role {
             Role::Manager => "manager",
             Role::Cashier => "cashier",
             Role::Agent => "agent",
+            Role::Customer => "customer",
         }
     }
 }

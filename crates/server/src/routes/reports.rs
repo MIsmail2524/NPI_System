@@ -171,6 +171,7 @@ pub async fn promises(
     State(state): State<AppState>,
     auth: AuthUser,
 ) -> ApiResult<Json<Vec<Promise>>> {
+    auth.require(&[Role::Owner, Role::Manager, Role::Cashier, Role::Agent])?;
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
     let today = local_today(&mut tx).await?;
     let agent = (auth.role == Role::Agent).then_some(auth.user_id);

@@ -28,6 +28,7 @@ pub struct SettingsUpdate {
 
 /// `GET /v1/settings`
 pub async fn get(State(state): State<AppState>, auth: AuthUser) -> ApiResult<Json<Settings>> {
+    auth.require(&[Role::Owner, Role::Manager, Role::Cashier, Role::Agent])?;
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
     let settings: Settings = sqlx::query_as(
         "SELECT t.name AS shop_name,
