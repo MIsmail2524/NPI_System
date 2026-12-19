@@ -6,6 +6,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
 use axum::response::Response;
 use npi_core::Paisa;
+use npi_core::ledger::Account;
 use npi_core::money::Bps;
 use npi_core::posting::{self, Till};
 use npi_core::schedule::{Markup, PlanTerms};
@@ -94,7 +95,7 @@ async fn next_seq(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<i64>
     .await
 }
 
-async fn latest_seq(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<i64> {
+pub async fn latest_seq(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<i64> {
     let seq: Option<i64> =
         sqlx::query_scalar("SELECT change_seq FROM tenant_counters WHERE tenant_id = $1")
             .bind(tenant_id)
@@ -113,7 +114,26 @@ struct Applied {
 }
 
 /// Highest discount a cashier may give without approval (2%).
-const CASHIER_DISCOUNT_LIMIT: Bps = Bps(200);
+const MANAGERS: &[Role] = &[Role::Owner, Role::Manager];
+
+/// Highest discount a cashier may give without a manager (shop setting,
+/// default 2%).
+async fn cashier_discount_limit(conn: &mut PgConnection) -> sqlx::Result<Bps> {
+    let bps: Option<i32> = sqlx::query_scalar("SELECT cashier_discount_bps FROM tenant_settings")
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(Bps(bps.and_then(|b| u32::try_from(b).ok()).unwrap_or(200)))
+}
+
+async fn account_balance(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    account: Account,
+) -> Result<Paisa, ItemError> {
+    Ok(Paisa::new(
+        crate::ledger::balance(conn, auth.tenant_id, account).await?,
+    ))
+}
 
 /// Agents may only touch customers assigned to them.
 async fn check_customer(
@@ -276,6 +296,203 @@ async fn apply(
                 customer_id: Some(v.customer_id),
             })
         }
+        Mutation::OpeningBalance(o) => {
+            require(auth, &[Role::Owner]).map_err(|_| reject("opening balances need the owner"))?;
+            check_customer(conn, auth, o.customer_id).await?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let entry = posting::opening_balance(o.entry_id, o.customer_id, Paisa::new(o.amount))
+                .map_err(|e| reject(e.to_string()))?;
+            insert_entry(conn, &entry, &meta).await?;
+            Ok(Applied {
+                entity: "journal_entry",
+                entity_id: o.entry_id,
+                op: "insert",
+                customer_id: Some(o.customer_id),
+            })
+        }
+        Mutation::SalesReturn(ret) => {
+            require(auth, MANAGERS).map_err(|_| reject("returns need a manager or owner"))?;
+            if let Some(customer) = ret.customer_id {
+                check_customer(conn, auth, customer).await?;
+            }
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let entry = posting::sales_return(
+                ret.return_id,
+                Paisa::new(ret.amount),
+                ret.refund_cash,
+                ret.customer_id,
+            )
+            .map_err(|e| reject(e.to_string()))?;
+            let meta = EntryMeta {
+                memo: Some(ret.reason.trim().to_owned()),
+                ..meta
+            };
+            insert_entry(conn, &entry, &meta).await?;
+            Ok(Applied {
+                entity: "sales_return",
+                entity_id: ret.return_id,
+                op: "insert",
+                customer_id: ret.customer_id,
+            })
+        }
+        Mutation::WriteOff(w) => {
+            require(auth, &[Role::Owner]).map_err(|_| reject("write-offs need the owner"))?;
+            check_customer(conn, auth, w.customer_id).await?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let entry = posting::write_off(w.write_off_id, w.customer_id, Paisa::new(w.amount))
+                .map_err(|e| reject(e.to_string()))?;
+            let meta = EntryMeta {
+                memo: Some(w.reason.trim().to_owned()),
+                ..meta
+            };
+            insert_entry(conn, &entry, &meta).await?;
+            Ok(Applied {
+                entity: "write_off",
+                entity_id: w.write_off_id,
+                op: "insert",
+                customer_id: Some(w.customer_id),
+            })
+        }
+        Mutation::Expense(e) => {
+            require(auth, STAFF)?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|err| reject(err.to_string()))?;
+            let name = e.category.trim();
+            sqlx::query(
+                "INSERT INTO expense_categories (id, tenant_id, name) VALUES ($1, $2, $3)
+                 ON CONFLICT (tenant_id, name) DO NOTHING",
+            )
+            .bind(Uuid::now_v7())
+            .bind(auth.tenant_id)
+            .bind(name)
+            .execute(&mut *conn)
+            .await?;
+            let category: Uuid =
+                sqlx::query_scalar("SELECT id FROM expense_categories WHERE name = $1")
+                    .bind(name)
+                    .fetch_one(&mut *conn)
+                    .await?;
+            let entry = posting::expense(e.expense_id, category, Paisa::new(e.amount))
+                .map_err(|err| reject(err.to_string()))?;
+            let memo = match e.note.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+                Some(note) => format!("{name}: {note}"),
+                None => name.to_owned(),
+            };
+            insert_entry(
+                conn,
+                &entry,
+                &EntryMeta {
+                    memo: Some(memo),
+                    ..meta
+                },
+            )
+            .await?;
+            Ok(Applied {
+                entity: "expense",
+                entity_id: e.expense_id,
+                op: "insert",
+                customer_id: None,
+            })
+        }
+        Mutation::AgentHandover(h) => {
+            require(auth, MANAGERS)
+                .map_err(|_| reject("handovers are received by a manager or owner"))?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let role: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = $1")
+                .bind(h.agent_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+            if role.as_deref() != Some("agent") {
+                return Err(reject("not an agent of this shop"));
+            }
+            let expected = account_balance(conn, auth, Account::AgentCash(h.agent_id)).await?;
+            if !expected.is_positive() {
+                return Err(reject("agent is not holding any cash"));
+            }
+            let counted = Paisa::new(h.counted);
+            if counted > expected {
+                return Err(reject("counted cash is more than the agent collected"));
+            }
+            if counted < expected && auth.role != Role::Owner {
+                return Err(reject("a shortage needs the owner"));
+            }
+            let entry = posting::agent_handover(h.handover_id, h.agent_id, expected, counted)
+                .map_err(|e| reject(e.to_string()))?;
+            insert_entry(conn, &entry, &meta).await?;
+            let shortage = expected
+                .checked_sub(counted)
+                .map_err(|e| reject(e.to_string()))?;
+            sqlx::query(
+                "INSERT INTO handovers (id, tenant_id, agent_id, expected, counted, shortage, received_by)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            )
+            .bind(h.handover_id)
+            .bind(auth.tenant_id)
+            .bind(h.agent_id)
+            .bind(expected.get())
+            .bind(counted.get())
+            .bind(shortage.get())
+            .bind(auth.user_id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(Applied {
+                entity: "handover",
+                entity_id: h.handover_id,
+                op: "insert",
+                customer_id: None,
+            })
+        }
+        Mutation::DayClose(d) => {
+            require(auth, STAFF)?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let expected = account_balance(conn, auth, Account::Cash).await?;
+            let counted = Paisa::new(d.counted_cash);
+            let variance = counted
+                .checked_sub(expected)
+                .map_err(|e| reject(e.to_string()))?;
+            let adjustment = posting::cash_count_adjustment(d.close_id, expected, counted)
+                .map_err(|e| reject(e.to_string()))?;
+            if let Some(entry) = adjustment {
+                if auth.role == Role::Cashier {
+                    return Err(reject("a cash difference needs a manager or owner"));
+                }
+                let memo = Some(format!("Day close {}", d.business_date));
+                insert_entry(conn, &entry, &EntryMeta { memo, ..meta }).await?;
+            }
+            sqlx::query(
+                "INSERT INTO day_closings (id, tenant_id, business_date, expected_cash, counted_cash,
+                                           variance, note, closed_by, device_id)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            )
+            .bind(d.close_id)
+            .bind(auth.tenant_id)
+            .bind(d.business_date)
+            .bind(expected.get())
+            .bind(counted.get())
+            .bind(variance.get())
+            .bind(d.note.as_deref())
+            .bind(auth.user_id)
+            .bind(auth.device_id)
+            .execute(&mut *conn)
+            .await?;
+            Ok(Applied {
+                entity: "day_close",
+                entity_id: d.close_id,
+                op: "insert",
+                customer_id: None,
+            })
+        }
         Mutation::Bill(b) => {
             require(auth, STAFF)?;
             apply_bill(conn, auth, b, &meta).await?;
@@ -302,7 +519,7 @@ async fn apply_bill(
     if auth.role == Role::Cashier {
         let limit = sale
             .gross
-            .percent(CASHIER_DISCOUNT_LIMIT)
+            .percent(cashier_discount_limit(conn).await?)
             .map_err(|e| reject(e.to_string()))?;
         if sale.discount > limit {
             return Err(reject("discount above the cashier limit needs approval"));
@@ -403,21 +620,16 @@ async fn apply_item(
     Ok(seq)
 }
 
-/// `POST /v1/sync/push`
-pub async fn push(
-    State(state): State<AppState>,
-    auth: AuthUser,
-    Json(req): Json<PushRequest>,
-) -> ApiResult<Json<PushResponse>> {
-    if req.mutations.len() > MAX_PUSH {
-        return Err(ApiError::BadRequest(format!(
-            "at most {MAX_PUSH} mutations per push"
-        )));
-    }
-    let mut tx = state.begin_tenant(auth.tenant_id).await?;
-    let mut results = Vec::with_capacity(req.mutations.len());
+/// Apply a batch inside the caller's tenant transaction. Each item gets its
+/// own savepoint and result. Returns the results and whether any applied.
+pub async fn apply_batch(
+    tx: &mut PgConnection,
+    auth: &AuthUser,
+    items: &[PushItem],
+) -> sqlx::Result<(Vec<PushResult>, bool)> {
+    let mut results = Vec::with_capacity(items.len());
     let mut applied_any = false;
-    for item in &req.mutations {
+    for item in items {
         let seen: Option<i64> = sqlx::query_scalar(
             "SELECT seq FROM sync_receipts WHERE tenant_id = $1 AND idempotency_key = $2",
         )
@@ -436,7 +648,7 @@ pub async fn push(
         }
 
         let mut savepoint = (&mut *tx).begin().await?;
-        let outcome = apply_item(&mut savepoint, &auth, item).await;
+        let outcome = apply_item(&mut savepoint, auth, item).await;
         let (status, seq, reason) = match outcome {
             Ok(seq) => {
                 savepoint.commit().await?;
@@ -456,7 +668,7 @@ pub async fn push(
                     Some("rejected by database rules".to_owned()),
                 )
             }
-            Err(ItemError::Db(err)) => return Err(err.into()),
+            Err(ItemError::Db(err)) => return Err(err),
         };
         results.push(PushResult {
             idempotency_key: item.idempotency_key,
@@ -465,14 +677,35 @@ pub async fn push(
             reason,
         });
     }
+    Ok((results, applied_any))
+}
+
+/// Tell connected clients of this shop that changes are available.
+pub fn notify(state: &AppState, tenant_id: Uuid, latest_seq: i64) {
+    // No receivers is fine: nobody is listening.
+    let _ = state.changes.send(ChangeHint {
+        tenant_id,
+        latest_seq,
+    });
+}
+
+/// `POST /v1/sync/push`
+pub async fn push(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(req): Json<PushRequest>,
+) -> ApiResult<Json<PushResponse>> {
+    if req.mutations.len() > MAX_PUSH {
+        return Err(ApiError::BadRequest(format!(
+            "at most {MAX_PUSH} mutations per push"
+        )));
+    }
+    let mut tx = state.begin_tenant(auth.tenant_id).await?;
+    let (results, applied_any) = apply_batch(&mut tx, &auth, &req.mutations).await?;
     let latest = latest_seq(&mut tx, auth.tenant_id).await?;
     tx.commit().await?;
     if applied_any {
-        // No receivers is fine: nobody is listening.
-        let _ = state.changes.send(ChangeHint {
-            tenant_id: auth.tenant_id,
-            latest_seq: latest,
-        });
+        notify(&state, auth.tenant_id, latest);
     }
     Ok(Json(PushResponse {
         results,
