@@ -1,5 +1,6 @@
 [package]
 name = "npi-worker"
+description = "Background jobs: WhatsApp notification sender"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,8 +9,12 @@ rust-version.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+dotenvy = "0.15.7"
+npi-server = { path = "../server" }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres"] }
+tokio = { version = "1.54.2", features = ["full"] }
 tracing = "0.1.45"
-tracing-subscriber = "0.3.24"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 
 [lints]
 workspace = true
