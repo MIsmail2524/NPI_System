@@ -3,10 +3,14 @@
 All notable changes are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Fixed
+- Migration 13 now drops the old bill payment checks by their definition; Postgres had named them `bills_check2`/`bills_check3`, so dropping `bills_check` by name would have removed the discount check instead.
+
 ### Security
 - Replaced unmaintained `chrono` with `time` (RUSTSEC-2026-0543); pinned patched `libsqlite3-sys` (RUSTSEC-2026-0459).
 
 ### Added
+- Growth features: stock in/out register (party, reference, running balance) and low-stock WhatsApp alerts; daily / weekly / 15-day / monthly recovery schedules with today's collection list (desktop and recovery app) and recovery summary per person and day; insights dashboard (best and non-selling products, low stock, stock value, top customers and debtors, inactive and new customers, sales by day); WhatsApp messages naming who collected a payment or placed an order, order-ready and day-close messages; automatic payment reminders; marketing campaigns to opted-in customers with STOP/START consent; follow-up tasks.
 - Real-data adjustments (from the verified Candela export): product catalog synced to devices with barcode/item-code lookup and pack units; append-only stock ledger; suppliers, purchases and supplier payments; card/bank payments and split bills; walk-in buyer name and phone; customer numbers, second phone, credit flag; credit limits enforced for cashiers; Candela CSV importer (`npi-server import-candela`).
 - Phase 8: plans and limits, shop suspension, staff and device management, platform admin API.
 - Phase 7: production compose (Caddy TLS, encrypted backups), release workflow, runbook, non-superuser parity test.

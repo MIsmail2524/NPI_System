@@ -23,14 +23,34 @@ Per shop, in the app: owner sets the **phone number ID** (`PUT /v1/settings/what
 ## Templates (names and parameter order are fixed by the code)
 | Template | Sent when | To | Body parameters |
 |---|---|---|---|
-| `order_placed` | An order is placed (agent, staff or customer) | Recipients for `order_placed` | {{1}} order number, {{2}} customer name, {{3}} items, {{4}} channel (agent/staff/customer) |
-| `payment_receipt` | A payment or installment payment is recorded | The customer's phone **and** recipients for `payment_received` | {{1}} customer name, {{2}} amount received, {{3}} balance after payment |
+| `order_placed` | An order is placed (agent, staff or customer) | Recipients for `order_placed` | {{1}} order number, {{2}} customer name, {{3}} items, {{4}} placed by ("Ali (agent)" or "customer app") |
+| `order_ready` | Staff mark an order fulfilled | The customer's phone | {{1}} customer name, {{2}} order number |
+| `payment_receipt` | A payment or installment payment is recorded | The customer's phone | {{1}} customer name, {{2}} amount received, {{3}} balance after payment |
+| `payment_collected` | Same payment | Recipients for `payment_received` | {{1}} customer name, {{2}} amount, {{3}} balance after, {{4}} collected by, {{5}} `cash` or `bank` |
+| `day_closed` | Day close is recorded | Recipients for `day_closed` | {{1}} business date, {{2}} counted cash, {{3}} difference, {{4}} closed by |
+| `low_stock` | A sale or stock-out takes an item down to its reorder level | Recipients for `low_stock` | {{1}} item, {{2}} stock left, {{3}} reorder level |
+| `payment_reminder` | Due day of a recovery schedule or installment, then every 3rd day unpaid | The customer's phone | {{1}} customer name, {{2}} amount due, {{3}} due date, {{4}} total balance |
 | `login_code` | Customer app sign-in (Phase 6) | The customer | {{1}} one-time code |
+| *(campaign templates)* | Owner/manager sends a campaign | Customers who agreed to marketing | Free; `{name}` in a parameter becomes the customer's name |
 
 Suggested texts:
 - `order_placed`: "New order #{{1}} from {{2}}: {{3}} (via {{4}})."
 - `payment_receipt`: "Dear {{1}}, we received {{2}}. Your balance is now {{3}}. Thank you."
+- `order_ready`: "Dear {{1}}, your order #{{2}} is ready."
+- `payment_collected`: "{{4}} collected {{2}} ({{5}}) from {{1}}. Balance now {{3}}."
+- `day_closed`: "Day {{1}} closed by {{4}}. Cash counted {{2}}, difference {{3}}."
+- `low_stock`: "Low stock: {{1}} has {{2}} left (reorder at {{3}})."
+- `payment_reminder`: "Dear {{1}}, {{2}} is due on {{3}}. Your total balance is {{4}}. Reply STOP to stop offers (reminders continue)."
 - `login_code` (Authentication category): "{{1}} is your verification code."
+- Marketing examples (category **Marketing**): `new_arrival` "Dear {{1}}, {{2}} — visit us!", `offer` "Dear {{1}}, {{2}}". Each campaign template needs its own Meta approval.
+
+## Sending to a group
+The official Cloud API sends to individual numbers. Groups are not a supported destination for template messages, so "send to the shop group" is done by adding each person's number as a recipient for that event (Settings → WhatsApp). Any number of recipients per event is allowed.
+
+## Reminders and marketing
+- **Payment reminders** (utility): on/off and the hour are shop settings (`payment_reminders`, `reminder_hour`). The worker checks every 10 minutes; one reminder per customer per day at most (message id derived from customer and date). `POST /v1/reminders/run` sends today's now.
+- **Campaigns** (marketing): `POST /v1/campaigns` with an audience (`all`, `area`, `category`, `inactive` for N days). Only customers with `marketing_opt_in` and a phone are included; `dry_run` counts them first. At most 5,000 recipients per campaign.
+- **Consent**: set on the customer (desktop) or by the customer replying `STOP` / `START` (also `band` / `بند`) to the shop's number; the webhook needs the `messages` field subscribed.
 
 ## Behaviour
 - Messages are queued in the same database transaction as the order or payment: no event without its message, and a retried event never queues a second one (unique per event, recipient and template).
