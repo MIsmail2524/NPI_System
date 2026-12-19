@@ -622,15 +622,7 @@ pub async fn import_candela(
     if !commit || has_skips {
         return Ok(report);
     }
-    let owner: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT t.id, u.id FROM tenants t JOIN users u ON u.tenant_id = t.id
-          WHERE t.code = $1 AND u.role = 'owner' AND u.active ORDER BY u.created_at LIMIT 1",
-    )
-    .bind(shop_code.trim().to_lowercase())
-    .fetch_optional(db)
-    .await?;
-    let (tenant_id, owner_id) = owner
-        .ok_or_else(|| AdminError::Invalid(format!("no active owner for shop {shop_code}")))?;
+    let (tenant_id, owner_id) = crate::admin::shop_owner(db, shop_code).await?;
     let auth = AuthUser {
         session_id: Uuid::nil(),
         tenant_id,
