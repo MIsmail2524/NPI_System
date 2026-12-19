@@ -1,7 +1,16 @@
 :root {
-  --bg: #f7f7f5;
-  --fg: #1c1c1a;
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --fg: #1d1d1b;
+  --muted: #6b6b66;
+  --border: #d9d9d3;
+  --accent: #1f6f5c;
+  --accent-fg: #ffffff;
+  --danger: #b3261e;
+  --owes: #9a4a00;
+  --focus: #2b6cb0;
   font-family: system-ui, "Segoe UI", "Noto Nastaliq Urdu", sans-serif;
+  font-size: 15px;
   color: var(--fg);
   background: var(--bg);
 }
@@ -9,14 +18,97 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #161615;
+    --surface: #1f1f1d;
     --fg: #ececea;
+    --muted: #a3a39c;
+    --border: #3a3a36;
+    --accent: #3fa58a;
+    --owes: #f0a050;
+    --danger: #ff8a80;
+    --focus: #8ab4f8;
   }
 }
 
-body {
-  margin: 0;
-}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2 { margin: 0 0 12px; }
+small { color: var(--muted); display: block; }
 
-.app-shell {
-  padding: 2rem;
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+button {
+  font: inherit;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  cursor: pointer;
 }
+button.secondary { background: transparent; color: var(--fg); border-color: var(--border); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+input, select {
+  font: inherit;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+  width: 100%;
+}
+label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; color: var(--muted); }
+label input, label select { color: var(--fg); }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+.card.wide { max-width: 1000px; }
+.error { color: var(--danger); }
+.owes { color: var(--owes); font-weight: 600; }
+.empty { color: var(--muted); padding: 12px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: 8px; margin-top: 12px; }
+
+.login { min-height: 100vh; display: grid; place-items: center; }
+.login .card { width: 340px; }
+
+.shell header {
+  display: flex; align-items: center; gap: 16px; padding: 10px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.shell nav { display: flex; gap: 6px; }
+.shell nav button { background: transparent; color: var(--fg); border-color: transparent; }
+.shell nav button.active { border-color: var(--accent); color: var(--accent); }
+.sync { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.who { font-size: 13px; }
+.sync-message { margin: 8px 16px 0; color: var(--muted); }
+.rejected { margin: 8px 16px 0; color: var(--danger); }
+main { padding: 16px; }
+
+.split { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 16px; }
+.toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
+.list { list-style: none; margin: 0; padding: 0; max-height: calc(100vh - 170px); overflow: auto; }
+.list button {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  text-align: left; background: var(--surface); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 6px; margin-bottom: 4px;
+}
+.list button.selected { border-color: var(--accent); }
+
+table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+td input { padding: 5px 7px; }
+
+.inline { display: flex; align-items: flex-end; gap: 8px; }
+.inline label { margin: 0; }
+.balance { font-size: 18px; }
+.totals { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-top: 12px; }
+.totals label { margin: 0; width: 180px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 12px; }
+.picked { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.picker { position: relative; }
+.suggestions {
+  position: absolute; z-index: 2; left: 0; right: 0; top: 100%; list-style: none; margin: 0; padding: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+}
+.suggestions button { width: 100%; text-align: left; background: transparent; color: var(--fg); border: none; }
