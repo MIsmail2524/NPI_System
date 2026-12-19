@@ -266,6 +266,19 @@ pub struct DayCloseData {
     pub note: Option<String>,
 }
 
+/// Clean a phone number as typed or imported ("0300-123 4567",
+/// "(0300) 1234567") to digits with an optional leading `+`. Returns `None`
+/// when nothing usable is left.
+pub fn clean_phone(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let plus = trimmed.starts_with('+');
+    let digits: String = trimmed.chars().filter(char::is_ascii_digit).collect();
+    if digits.len() < 7 || digits.len() > 15 {
+        return None;
+    }
+    Some(if plus { format!("+{digits}") } else { digits })
+}
+
 fn positive(amount: i64) -> CoreResult<Paisa> {
     if amount > 0 {
         Ok(Paisa::new(amount))
@@ -772,6 +785,21 @@ mod tests {
             .validate()
             .is_err()
         );
+    }
+
+    #[test]
+    fn phones_are_cleaned_not_rejected() {
+        assert_eq!(clean_phone("0300-123 4567").as_deref(), Some("03001234567"));
+        assert_eq!(
+            clean_phone("(0300) 1234567").as_deref(),
+            Some("03001234567")
+        );
+        assert_eq!(
+            clean_phone(" +92 300 1234567 ").as_deref(),
+            Some("+923001234567")
+        );
+        assert_eq!(clean_phone("n/a"), None);
+        assert_eq!(clean_phone("123"), None);
     }
 
     #[test]

@@ -152,6 +152,9 @@ class Api {
     return _decode(r);
   }
 
+  Future<Map<String, Object?>> getMap(String path) async =>
+      _authed((h) => _http.get(_uri(path), headers: h));
+
   Future<List<Object?>> getList(String path) async {
     if (_access == null) await refresh();
     var r = await _http.get(

@@ -36,7 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await widget.recovery.login(
+      final session = await widget.recovery.login(
         _shop.text.trim(),
         _phone.text.trim(),
         _password.text,
@@ -44,7 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => CustomersScreen(recovery: widget.recovery),
+          builder: (_) =>
+              CustomersScreen(recovery: widget.recovery, role: session.role),
         ),
       );
     } catch (e) {
@@ -102,8 +103,13 @@ class _LoginScreenState extends State<LoginScreen> {
 }
 
 class CustomersScreen extends StatefulWidget {
-  const CustomersScreen({super.key, required this.recovery});
+  const CustomersScreen({
+    super.key,
+    required this.recovery,
+    this.role = 'agent',
+  });
   final Recovery recovery;
+  final String role;
 
   @override
   State<CustomersScreen> createState() => _CustomersScreenState();
@@ -160,6 +166,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Text('$_pending to send'),
+              ),
+            ),
+          if (widget.role == 'owner' || widget.role == 'manager')
+            IconButton(
+              tooltip: 'Dashboard',
+              icon: const Icon(Icons.dashboard),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DashboardScreen(recovery: widget.recovery),
+                ),
               ),
             ),
           IconButton(
@@ -468,6 +484,64 @@ class _PromisesScreenState extends State<PromisesScreen> {
                   ),
               ],
             ),
+    );
+  }
+}
+
+class DashboardScreen extends StatelessWidget {
+  const DashboardScreen({super.key, required this.recovery});
+  final Recovery recovery;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Dashboard')),
+      body: FutureBuilder<Map<String, Object?>>(
+        future: recovery.dashboard(),
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(_friendly(snap.error!)),
+            );
+          }
+          final d = snap.data;
+          if (d == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final today = (d['today'] as Map).cast<String, Object?>();
+          int v(Map<String, Object?> m, String k) => m[k] as int;
+          Widget tile(String label, String value) => Card(
+            child: ListTile(title: Text(label), trailing: Text(value)),
+          );
+          return ListView(
+            padding: const EdgeInsets.all(12),
+            children: [
+              tile('Customers owe', formatPaisa(v(d, 'receivable'))),
+              tile('Overdue installments', formatPaisa(v(d, 'overdue'))),
+              tile('Sales today', formatPaisa(v(today, 'sales'))),
+              tile(
+                'Collected today',
+                formatPaisa(
+                  v(today, 'collected_at_shop') +
+                      v(today, 'collected_by_agents'),
+                ),
+              ),
+              tile('Cash in drawer', formatPaisa(v(d, 'cash_in_drawer'))),
+              tile('Broken promises', '${d['broken_promises']}'),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(8, 16, 8, 4),
+                child: Text('Cash with agents'),
+              ),
+              for (final a in d['agents'] as List)
+                tile(
+                  (a as Map)['name'] as String,
+                  formatPaisa(a['holding'] as int),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

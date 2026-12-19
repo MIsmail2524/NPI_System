@@ -189,7 +189,7 @@ async fn apply(
             .bind(c.id)
             .bind(auth.tenant_id)
             .bind(c.name.trim())
-            .bind(c.phone.as_deref())
+            .bind(c.phone.as_deref().and_then(clean_phone))
             .bind(c.cnic.as_deref())
             .bind(c.address.as_deref())
             .bind(c.area.as_deref())

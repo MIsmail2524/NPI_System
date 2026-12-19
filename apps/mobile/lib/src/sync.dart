@@ -112,6 +112,10 @@ class Recovery {
     return visitId;
   }
 
+  /// Owner dashboard (owners and managers, online only).
+  Future<Map<String, Object?>> dashboard() =>
+      api.getMap('/v1/reports/dashboard');
+
   /// Promises from the shop's report (online only).
   Future<List<Map<String, Object?>>> promises() async {
     final list = await api.getList('/v1/reports/promises');
