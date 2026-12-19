@@ -16,6 +16,8 @@ type Draft = {
   cost: string;
   packName: string;
   packFactor: string;
+  /** Blank keeps the level already saved. */
+  reorder: string;
   active: boolean;
 };
 
@@ -31,6 +33,7 @@ const empty: Draft = {
   cost: "",
   packName: "",
   packFactor: "",
+  reorder: "",
   active: true,
 };
 
@@ -49,6 +52,7 @@ function fromProduct(p: Product): Draft {
     cost: rupees(p.cost_price),
     packName: p.pack_units[0]?.name ?? "",
     packFactor: p.pack_units[0] ? String(p.pack_units[0].factor) : "",
+    reorder: "",
     active: p.active,
   };
 }
@@ -73,6 +77,10 @@ export function Products({ refreshKey, onChanged }: { refreshKey: number; onChan
     if (retail === null || (draft.wholesale.trim() && wholesale === null) || (draft.cost.trim() && cost === null)) {
       return setMessage("Prices must be amounts like 150 or 150.50.");
     }
+    const reorder = draft.reorder.trim() ? Number(draft.reorder) : null;
+    if (reorder !== null && (!Number.isInteger(reorder) || reorder < 0)) {
+      return setMessage("Reorder level must be a whole number (0 turns alerts off).");
+    }
     if (factor !== null && (!Number.isInteger(factor) || factor < 2)) {
       return setMessage("Pack size must be a whole number of at least 2.");
     }
@@ -89,6 +97,7 @@ export function Products({ refreshKey, onChanged }: { refreshKey: number; onChan
         cost_price: cost,
         pack_units: factor ? [{ name: draft.packName.trim() || `pack of ${factor}`, factor, price: null }] : [],
         active: draft.active,
+        reorder_level: reorder,
       });
       setMessage(`Saved ${draft.name}.`);
       setDraft(null);
@@ -155,6 +164,7 @@ export function Products({ refreshKey, onChanged }: { refreshKey: number; onChan
               <label>Cost price (Rs)<input inputMode="decimal" value={draft.cost} onChange={(e) => setDraft({ ...draft, cost: e.target.value })} /></label>
               <label>Pack name (e.g. dz, box)<input value={draft.packName} onChange={(e) => setDraft({ ...draft, packName: e.target.value })} /></label>
               <label>Pieces per pack<input inputMode="numeric" value={draft.packFactor} onChange={(e) => setDraft({ ...draft, packFactor: e.target.value })} /></label>
+              <label>Reorder level ({draft.base_unit || "pc"}, blank = unchanged)<input inputMode="numeric" value={draft.reorder} onChange={(e) => setDraft({ ...draft, reorder: e.target.value })} /></label>
             </div>
             <label className="check">
               <input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} /> Active
