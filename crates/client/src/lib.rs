@@ -19,7 +19,7 @@ use npi_core::sync::{
 };
 pub use npi_core::sync::{
     PackUnitData, PaymentMethod, ProductData, PurchaseData, PurchaseLine, StockAdjustmentData,
-    SupplierData,
+    StockDirection, StockMoveData, StockMoveLine, SupplierData,
 };
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
@@ -47,6 +47,16 @@ pub struct CustomerInput {
     pub city: Option<String>,
     #[serde(default)]
     pub allow_credit: Option<bool>,
+    /// Collection schedule for credit customers; `None` keeps the current one.
+    #[serde(default)]
+    pub recovery_frequency: Option<Frequency>,
+    #[serde(default)]
+    pub recovery_amount: Option<i64>,
+    #[serde(default)]
+    pub recovery_anchor: Option<Date>,
+    /// Marketing consent; `None` keeps the current answer.
+    #[serde(default)]
+    pub marketing_opt_in: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -200,6 +210,10 @@ impl Client {
             phone2: clean(input.phone2),
             city: clean(input.city),
             allow_credit: input.allow_credit,
+            recovery_frequency: input.recovery_frequency,
+            recovery_amount: input.recovery_amount.filter(|a| *a > 0),
+            recovery_anchor: input.recovery_anchor,
+            marketing_opt_in: input.marketing_opt_in,
         }))?;
         Ok(id)
     }
@@ -474,6 +488,21 @@ impl Client {
             note,
         }))?;
         Ok(adjustment_id)
+    }
+
+    /// Goods received or sent out without an invoice (works offline).
+    pub fn move_stock(&self, input: StockMoveData) -> ClientResult<Uuid> {
+        let clean = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let data = StockMoveData {
+            move_id: Uuid::now_v7(),
+            party: clean(input.party),
+            reference: clean(input.reference),
+            note: clean(input.note),
+            ..input
+        };
+        let move_id = data.move_id;
+        self.record(Mutation::StockMove(data))?;
+        Ok(move_id)
     }
 
     /// Online-only call (staff, devices, orders, notifications).

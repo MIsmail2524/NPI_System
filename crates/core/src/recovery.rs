@@ -17,7 +17,11 @@ pub fn latest_due(frequency: Frequency, anchor: Date, today: Date) -> Option<Dat
     match frequency {
         Frequency::Daily => Some(today),
         Frequency::Weekly | Frequency::Fortnightly => {
-            let step = if frequency == Frequency::Weekly { 7 } else { 15 };
+            let step = if frequency == Frequency::Weekly {
+                7
+            } else {
+                15
+            };
             let days = (today - anchor).whole_days();
             Some(anchor + Duration::days(days - days % step))
         }
@@ -40,11 +44,15 @@ pub fn next_due(frequency: Frequency, anchor: Date, after: Date) -> Option<Date>
     match frequency {
         Frequency::Daily => after.next_day(),
         Frequency::Weekly => latest_due(frequency, anchor, after).map(|d| d + Duration::days(7)),
-        Frequency::Fortnightly => latest_due(frequency, anchor, after).map(|d| d + Duration::days(15)),
+        Frequency::Fortnightly => {
+            latest_due(frequency, anchor, after).map(|d| d + Duration::days(15))
+        }
         Frequency::Monthly => {
             let months = (after.year() - anchor.year()) * 12 + i32::from(u8::from(after.month()))
                 - i32::from(u8::from(anchor.month()));
-            (months..=months + 2).filter_map(|m| add_months(anchor, m)).find(|d| *d > after)
+            (months..=months + 2)
+                .filter_map(|m| add_months(anchor, m))
+                .find(|d| *d > after)
         }
     }
 }
@@ -66,7 +74,12 @@ pub struct DueStatus {
 
 /// Whether a collection is due on `today` for a customer who last paid on
 /// `last_payment` (any amount counts as the visit's collection).
-pub fn due_status(frequency: Frequency, anchor: Date, last_payment: Option<Date>, today: Date) -> Option<DueStatus> {
+pub fn due_status(
+    frequency: Frequency,
+    anchor: Date,
+    last_payment: Option<Date>,
+    today: Date,
+) -> Option<DueStatus> {
     let due = latest_due(frequency, anchor, today)?;
     match last_payment {
         Some(paid) if paid >= due => None,
@@ -88,23 +101,56 @@ mod tests {
     #[test]
     fn weekly_and_fortnightly_steps_from_the_anchor() {
         let anchor = d(2027, 1, 4); // a Monday
-        assert_eq!(latest_due(Frequency::Weekly, anchor, d(2027, 1, 10)), Some(d(2027, 1, 4)));
-        assert_eq!(latest_due(Frequency::Weekly, anchor, d(2027, 1, 11)), Some(d(2027, 1, 11)));
-        assert_eq!(latest_due(Frequency::Fortnightly, anchor, d(2027, 1, 18)), Some(d(2027, 1, 4)));
-        assert_eq!(latest_due(Frequency::Fortnightly, anchor, d(2027, 1, 19)), Some(d(2027, 1, 19)));
-        assert_eq!(next_due(Frequency::Weekly, anchor, d(2027, 1, 11)), Some(d(2027, 1, 18)));
+        assert_eq!(
+            latest_due(Frequency::Weekly, anchor, d(2027, 1, 10)),
+            Some(d(2027, 1, 4))
+        );
+        assert_eq!(
+            latest_due(Frequency::Weekly, anchor, d(2027, 1, 11)),
+            Some(d(2027, 1, 11))
+        );
+        assert_eq!(
+            latest_due(Frequency::Fortnightly, anchor, d(2027, 1, 18)),
+            Some(d(2027, 1, 4))
+        );
+        assert_eq!(
+            latest_due(Frequency::Fortnightly, anchor, d(2027, 1, 19)),
+            Some(d(2027, 1, 19))
+        );
+        assert_eq!(
+            next_due(Frequency::Weekly, anchor, d(2027, 1, 11)),
+            Some(d(2027, 1, 18))
+        );
         assert_eq!(latest_due(Frequency::Weekly, anchor, d(2027, 1, 3)), None);
-        assert_eq!(next_due(Frequency::Weekly, anchor, d(2027, 1, 1)), Some(anchor));
+        assert_eq!(
+            next_due(Frequency::Weekly, anchor, d(2027, 1, 1)),
+            Some(anchor)
+        );
     }
 
     #[test]
     fn monthly_keeps_the_day_and_clamps_month_end() {
         let anchor = d(2027, 1, 31);
-        assert_eq!(latest_due(Frequency::Monthly, anchor, d(2027, 2, 27)), Some(d(2027, 1, 31)));
-        assert_eq!(latest_due(Frequency::Monthly, anchor, d(2027, 2, 28)), Some(d(2027, 2, 28)));
-        assert_eq!(latest_due(Frequency::Monthly, anchor, d(2027, 4, 1)), Some(d(2027, 3, 31)));
-        assert_eq!(next_due(Frequency::Monthly, anchor, d(2027, 2, 28)), Some(d(2027, 3, 31)));
-        assert_eq!(latest_due(Frequency::Monthly, anchor, d(2028, 1, 31)), Some(d(2028, 1, 31)));
+        assert_eq!(
+            latest_due(Frequency::Monthly, anchor, d(2027, 2, 27)),
+            Some(d(2027, 1, 31))
+        );
+        assert_eq!(
+            latest_due(Frequency::Monthly, anchor, d(2027, 2, 28)),
+            Some(d(2027, 2, 28))
+        );
+        assert_eq!(
+            latest_due(Frequency::Monthly, anchor, d(2027, 4, 1)),
+            Some(d(2027, 3, 31))
+        );
+        assert_eq!(
+            next_due(Frequency::Monthly, anchor, d(2027, 2, 28)),
+            Some(d(2027, 3, 31))
+        );
+        assert_eq!(
+            latest_due(Frequency::Monthly, anchor, d(2028, 1, 31)),
+            Some(d(2028, 1, 31))
+        );
     }
 
     #[test]
@@ -114,9 +160,15 @@ mod tests {
         let due = due_status(Frequency::Weekly, anchor, Some(d(2027, 1, 5)), today).unwrap();
         assert_eq!(due.due_date, d(2027, 1, 11));
         assert_eq!(due.days_late, 2);
-        assert_eq!(due_status(Frequency::Weekly, anchor, Some(d(2027, 1, 12)), today), None);
+        assert_eq!(
+            due_status(Frequency::Weekly, anchor, Some(d(2027, 1, 12)), today),
+            None
+        );
         assert!(due_status(Frequency::Daily, anchor, Some(d(2027, 1, 12)), today).is_some());
-        assert_eq!(due_status(Frequency::Daily, anchor, Some(today), today), None);
+        assert_eq!(
+            due_status(Frequency::Daily, anchor, Some(today), today),
+            None
+        );
         assert!(due_status(Frequency::Weekly, anchor, None, today).is_some());
     }
 }

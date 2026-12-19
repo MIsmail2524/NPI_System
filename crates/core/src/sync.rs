@@ -514,7 +514,11 @@ impl Mutation {
                 .collect::<CoreResult<_>>()?,
             Mutation::StockAdjustment(a) => vec![(a.product_id, a.quantity)],
             Mutation::StockMove(m) => {
-                let sign = if m.direction == StockDirection::In { 1 } else { -1 };
+                let sign = if m.direction == StockDirection::In {
+                    1
+                } else {
+                    -1
+                };
                 m.lines
                     .iter()
                     .map(|l| {
@@ -604,11 +608,16 @@ impl Mutation {
                 if m.lines.is_empty() || m.lines.len() > 500 {
                     return Err(CoreError::Invalid("a stock movement needs 1-500 lines"));
                 }
-                if m.lines.iter().any(|l| l.quantity <= 0 || l.unit_factor == 0) {
+                if m.lines
+                    .iter()
+                    .any(|l| l.quantity <= 0 || l.unit_factor == 0)
+                {
                     return Err(CoreError::NonPositiveQuantity);
                 }
                 if m.party.as_ref().is_some_and(|p| p.chars().count() > 200)
-                    || m.reference.as_ref().is_some_and(|r| r.chars().count() > 100)
+                    || m.reference
+                        .as_ref()
+                        .is_some_and(|r| r.chars().count() > 100)
                 {
                     return Err(CoreError::Invalid("party or reference is too long"));
                 }
@@ -1205,16 +1214,29 @@ mod tests {
             Mutation::StockMove(StockMoveData {
                 move_id: Uuid::nil(),
                 direction,
-                lines: vec![StockMoveLine { product_id: p, quantity, unit_factor: 12 }],
+                lines: vec![StockMoveLine {
+                    product_id: p,
+                    quantity,
+                    unit_factor: 12,
+                }],
                 party: Some("Branch 2".into()),
                 reference: Some("GP-17".into()),
                 note: None,
             })
         };
-        assert_eq!(mv(StockDirection::In, 2).stock_effects().unwrap(), vec![(p, 24)]);
-        assert_eq!(mv(StockDirection::Out, 1).stock_effects().unwrap(), vec![(p, -12)]);
+        assert_eq!(
+            mv(StockDirection::In, 2).stock_effects().unwrap(),
+            vec![(p, 24)]
+        );
+        assert_eq!(
+            mv(StockDirection::Out, 1).stock_effects().unwrap(),
+            vec![(p, -12)]
+        );
         assert!(mv(StockDirection::Out, 0).receivable_delta().is_err());
-        assert_eq!(mv(StockDirection::In, 1).receivable_delta().unwrap(), Paisa::ZERO);
+        assert_eq!(
+            mv(StockDirection::In, 1).receivable_delta().unwrap(),
+            Paisa::ZERO
+        );
     }
 
     #[test]
