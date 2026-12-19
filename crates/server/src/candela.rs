@@ -293,6 +293,7 @@ fn plan(dir: &Path, report: &mut CandelaReport) -> Result<Plan, AdminError> {
                     phone2: phones.get(1).cloned(),
                     city: None,
                     allow_credit: t.get(row, "allow_credit").and_then(parse_bool),
+                    ..CustomerData::default()
                 };
                 if report
                     .samples

@@ -16,7 +16,12 @@ use crate::notify;
 
 const STAFF: &[Role] = &[Role::Owner, Role::Manager, Role::Cashier];
 const MANAGERS: &[Role] = &[Role::Owner, Role::Manager];
-const EVENTS: &[&str] = &["order_placed", "payment_received", "day_closed"];
+const EVENTS: &[&str] = &[
+    "order_placed",
+    "payment_received",
+    "day_closed",
+    "low_stock",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Recipient {

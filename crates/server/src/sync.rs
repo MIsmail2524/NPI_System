@@ -135,6 +135,44 @@ async fn record_stock_with(
         .bind(reference)
         .execute(&mut *conn)
         .await?;
+        if quantity < 0 {
+            low_stock_alert(conn, auth, product, quantity, mutation.record_id()).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Tell the shop's `low_stock` recipients when stock going out takes a
+/// product down to its reorder level (only on the crossing, not every sale).
+async fn low_stock_alert(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    product: Uuid,
+    quantity: i64,
+    source: Uuid,
+) -> sqlx::Result<()> {
+    let row: Option<(String, i64, i64, String)> = sqlx::query_as(
+        "SELECT p.name, coalesce(b.quantity, 0), p.reorder_level, p.base_unit
+           FROM products p LEFT JOIN stock_balances b ON b.product_id = p.id
+          WHERE p.id = $1",
+    )
+    .bind(product)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((name, stock, level, unit)) = row else {
+        return Ok(());
+    };
+    let before = stock.saturating_sub(quantity);
+    if level > 0 && stock <= level && before > level {
+        crate::notify::enqueue_for_event(
+            conn,
+            auth.tenant_id,
+            Uuid::new_v5(&product, source.as_bytes()),
+            "low_stock",
+            "low_stock",
+            &[name, format!("{stock} {unit}"), format!("{level} {unit}")],
+        )
+        .await?;
     }
     Ok(())
 }
@@ -304,7 +342,8 @@ async fn apply(
                 auth,
                 p.payment_id,
                 p.customer_id,
-                Paisa::new(p.amount), p.method,
+                Paisa::new(p.amount),
+                p.method,
             )
             .await?;
             Ok(Applied {
@@ -359,7 +398,15 @@ async fn apply(
                 &meta,
             )
             .await?;
-            payment_messages(conn, auth, p.payment_id, customer, Paisa::new(p.amount), p.method).await?;
+            payment_messages(
+                conn,
+                auth,
+                p.payment_id,
+                customer,
+                Paisa::new(p.amount),
+                p.method,
+            )
+            .await?;
             Ok(Applied {
                 entity: "journal_entry",
                 entity_id: p.payment_id,
@@ -628,13 +675,21 @@ async fn apply(
         }
         Mutation::StockMove(mv) => {
             require(auth, STAFF)?;
-            item.mutation.receivable_delta().map_err(|e| reject(e.to_string()))?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
             let kind = match mv.direction {
                 StockDirection::In => "stock_in",
                 StockDirection::Out => "stock_out",
             };
-            let clean = |v: &Option<String>| v.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
-            let (party, reference, note) = (clean(&mv.party), clean(&mv.reference), clean(&mv.note));
+            let clean = |v: &Option<String>| {
+                v.as_deref()
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_owned)
+            };
+            let (party, reference, note) =
+                (clean(&mv.party), clean(&mv.reference), clean(&mv.note));
             record_stock_with(
                 conn,
                 auth,
@@ -934,7 +989,13 @@ async fn payment_messages(
         payment_id,
         "payment_received",
         "payment_collected",
-        &[name, amount.to_string(), balance.to_string(), collector, how.to_owned()],
+        &[
+            name,
+            amount.to_string(),
+            balance.to_string(),
+            collector,
+            how.to_owned(),
+        ],
     )
     .await?;
     Ok(())

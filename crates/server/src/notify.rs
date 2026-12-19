@@ -364,9 +364,67 @@ pub async fn webhook_event(db: &PgPool, body: &Value) -> sqlx::Result<usize> {
                 .await?
                 .rows_affected() as usize;
             }
+            let phone_number_id = change["value"]["metadata"]["phone_number_id"]
+                .as_str()
+                .unwrap_or_default();
+            let messages = change["value"]["messages"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            for message in messages {
+                let (Some(from), Some(text)) =
+                    (message["from"].as_str(), message["text"]["body"].as_str())
+                else {
+                    continue;
+                };
+                if let Some(opt_in) = consent_keyword(text) {
+                    updated += set_marketing_consent(db, phone_number_id, from, opt_in).await?;
+                }
+            }
         }
     }
     Ok(updated)
+}
+
+/// A reply of STOP (or START) changes the customer's marketing consent.
+/// Payment reminders and receipts are about their own account and continue.
+pub fn consent_keyword(text: &str) -> Option<bool> {
+    match text.trim().to_lowercase().as_str() {
+        "stop" | "unsubscribe" | "band" | "بند" => Some(false),
+        "start" | "subscribe" => Some(true),
+        _ => None,
+    }
+}
+
+async fn set_marketing_consent(
+    db: &PgPool,
+    phone_number_id: &str,
+    from: &str,
+    opt_in: bool,
+) -> sqlx::Result<usize> {
+    let tenant: Option<Uuid> = sqlx::query_scalar(
+        "SELECT tenant_id FROM tenant_settings WHERE whatsapp_phone_number_id = $1",
+    )
+    .bind(phone_number_id)
+    .fetch_optional(db)
+    .await?;
+    let (Some(tenant), Some(from)) = (tenant, normalize_phone(from)) else {
+        return Ok(0);
+    };
+    let mut tx = crate::db::begin_tenant(db, tenant).await?;
+    // Stored as 03001234567 or +923001234567; WhatsApp sends 923001234567.
+    let changed = sqlx::query(
+        "UPDATE customers SET marketing_opt_in = $2, updated_at = now()
+          WHERE marketing_opt_in <> $2
+            AND (ltrim(phone, '+') = $1 OR '92' || substr(phone, 2) = $1)",
+    )
+    .bind(&from)
+    .bind(opt_in)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected() as usize;
+    tx.commit().await?;
+    Ok(changed)
 }
 
 #[cfg(test)]
@@ -388,6 +446,14 @@ mod tests {
             Some("923001234567")
         );
         assert_eq!(normalize_phone("12345"), None);
+    }
+
+    #[test]
+    fn consent_keywords() {
+        assert_eq!(consent_keyword(" STOP "), Some(false));
+        assert_eq!(consent_keyword("بند"), Some(false));
+        assert_eq!(consent_keyword("Start"), Some(true));
+        assert_eq!(consent_keyword("stop sending please"), None);
     }
 
     #[test]
