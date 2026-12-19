@@ -1,4 +1,5 @@
-//! Background worker: sends queued WhatsApp notifications.
+//! Background worker: sends queued WhatsApp notifications and queues the
+//! daily payment reminders.
 //!
 //! Environment: `DATABASE_URL` (database owner role, not `npi_app`),
 //! `NPI_WHATSAPP_TOKEN` (permanent system-user token from Meta),
@@ -8,6 +9,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use npi_server::notify::{WhatsAppCloud, run_once};
+use npi_server::recovery::run_reminders;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -36,7 +38,18 @@ async fn main() -> Result<()> {
     };
     let sender = WhatsAppCloud::new(&api, &token)?;
     tracing::info!("notification worker started");
+    let mut next_reminders = tokio::time::Instant::now();
     loop {
+        // Reminder runs are idempotent per customer and day; every 10 minutes
+        // is enough to catch each shop's reminder hour.
+        if tokio::time::Instant::now() >= next_reminders {
+            match run_reminders(&db).await {
+                Ok(0) => {}
+                Ok(queued) => tracing::info!(queued, "payment reminders queued"),
+                Err(err) => tracing::error!(%err, "reminder run failed"),
+            }
+            next_reminders = tokio::time::Instant::now() + Duration::from_secs(600);
+        }
         match run_once(&db, &sender, BATCH).await {
             Ok(report) if report.sent + report.retrying + report.failed > 0 => {
                 tracing::info!(?report, "notifications processed");
