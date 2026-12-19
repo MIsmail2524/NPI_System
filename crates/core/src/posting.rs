@@ -173,16 +173,66 @@ pub fn write_off(id: Uuid, customer: Uuid, amount: Paisa) -> CoreResult<JournalE
     )
 }
 
-/// Opening balance imported from the previous system: customer owes `amount`.
-pub fn opening_receivable(id: Uuid, customer: Uuid, amount: Paisa) -> CoreResult<JournalEntry> {
+/// Opening balance imported from the previous system. Positive: the
+/// customer owes `amount`; negative: the shop holds the customer's advance.
+/// Balanced against opening equity, never against sales.
+pub fn opening_balance(id: Uuid, customer: Uuid, amount: Paisa) -> CoreResult<JournalEntry> {
+    let receivable = Account::CustomerReceivable(customer);
+    let postings = if amount.is_negative() {
+        let advance = amount.checked_neg()?;
+        vec![
+            Posting::debit(Account::OpeningEquity, advance),
+            Posting::credit(receivable, advance),
+        ]
+    } else {
+        vec![
+            Posting::debit(receivable, amount),
+            Posting::credit(Account::OpeningEquity, amount),
+        ]
+    };
+    JournalEntry::new(id, EntryKind::OpeningBalance, postings)
+}
+
+/// Shop expense paid in cash.
+pub fn expense(id: Uuid, category: Uuid, amount: Paisa) -> CoreResult<JournalEntry> {
     JournalEntry::new(
         id,
-        EntryKind::OpeningBalance,
+        EntryKind::Expense,
         vec![
-            Posting::debit(Account::CustomerReceivable(customer), amount),
-            Posting::credit(Account::Sales, amount),
+            Posting::debit(Account::Expense(category), amount),
+            Posting::credit(Account::Cash, amount),
         ],
     )
+}
+
+/// Day-end cash count. `counted` minus `expected` is posted against the
+/// cash-shortage account (a shortage increases it, an excess reduces it).
+/// Returns `None` when the drawer matches.
+pub fn cash_count_adjustment(
+    id: Uuid,
+    expected: Paisa,
+    counted: Paisa,
+) -> CoreResult<Option<JournalEntry>> {
+    if counted.is_negative() {
+        return Err(CoreError::Invalid("counted cash cannot be negative"));
+    }
+    let diff = counted.checked_sub(expected)?;
+    if diff == Paisa::ZERO {
+        return Ok(None);
+    }
+    let postings = if diff.is_negative() {
+        let short = diff.checked_neg()?;
+        vec![
+            Posting::debit(Account::CashShortage, short),
+            Posting::credit(Account::Cash, short),
+        ]
+    } else {
+        vec![
+            Posting::debit(Account::Cash, diff),
+            Posting::credit(Account::CashShortage, diff),
+        ]
+    };
+    JournalEntry::new(id, EntryKind::Expense, postings).map(Some)
 }
 
 #[cfg(test)]
@@ -319,7 +369,7 @@ mod tests {
     #[test]
     fn agent_collection_then_handover_with_shortage() {
         let (customer, agent) = (id(7), id(8));
-        let open = opening_receivable(id(1), customer, p(5_000)).unwrap();
+        let open = opening_balance(id(1), customer, p(5_000)).unwrap();
         let collect = payment(id(2), customer, p(3_000), Till::Agent(agent)).unwrap();
         let hand = agent_handover(id(3), agent, p(3_000), p(2_900)).unwrap();
         let b = Balances::from_entries([&open, &collect, &hand]).unwrap();
@@ -328,6 +378,45 @@ mod tests {
         assert_eq!(b.get(Account::Cash), p(2_900));
         assert_eq!(b.get(Account::CashShortage), p(100));
         assert_eq!(b.net().unwrap(), Paisa::ZERO);
+    }
+
+    #[test]
+    fn opening_balances_use_equity_not_sales() {
+        let customer = id(7);
+        let owes = opening_balance(id(1), customer, p(5_000)).unwrap();
+        let advance = opening_balance(id(2), customer, p(-1_200)).unwrap();
+        let b = Balances::from_entries([&owes, &advance]).unwrap();
+        assert_eq!(b.get(Account::CustomerReceivable(customer)), p(3_800));
+        assert_eq!(b.get(Account::OpeningEquity), p(-3_800));
+        assert_eq!(b.get(Account::Sales), Paisa::ZERO);
+        assert!(opening_balance(id(3), customer, p(0)).is_err());
+    }
+
+    #[test]
+    fn expenses_and_cash_counts() {
+        let e = expense(id(1), id(50), p(700)).unwrap();
+        let b = Balances::from_entries([&e]).unwrap();
+        assert_eq!(b.get(Account::Expense(id(50))), p(700));
+        assert_eq!(b.get(Account::Cash), p(-700));
+
+        assert_eq!(
+            cash_count_adjustment(id(2), p(1_000), p(1_000)).unwrap(),
+            None
+        );
+        let short = cash_count_adjustment(id(3), p(1_000), p(950))
+            .unwrap()
+            .unwrap();
+        let b = Balances::from_entries([&short]).unwrap();
+        assert_eq!(b.get(Account::Cash), p(-50));
+        assert_eq!(b.get(Account::CashShortage), p(50));
+        let over = cash_count_adjustment(id(4), p(1_000), p(1_020))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            Balances::from_entries([&over]).unwrap().get(Account::Cash),
+            p(20)
+        );
+        assert!(cash_count_adjustment(id(5), p(1_000), p(-1)).is_err());
     }
 
     #[test]

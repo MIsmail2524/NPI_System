@@ -20,6 +20,8 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
   const [discount, setDiscount] = useState("0");
   const [paid, setPaid] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [lastBill, setLastBill] = useState<{ id: string; number: string } | null>(null);
+  const [preview, setPreview] = useState<string[] | null>(null);
 
   const gross = useMemo(() => {
     let sum = 0;
@@ -64,6 +66,8 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
         paid_now: paidPaisa,
       });
       setMessage(`Saved bill ${created.number}.`);
+      setLastBill(created);
+      setPreview(await api.receiptPreview(created.id));
       setRows([emptyRow()]);
       setDiscount("0");
       setPaid("");
@@ -149,7 +153,31 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
       {message && <p role="status">{message}</p>}
       <div className="actions">
         <button type="submit">Save bill (Ctrl+Enter)</button>
+        {lastBill && (
+          <>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() =>
+                api
+                  .printReceipt(lastBill.id)
+                  .then(() => setMessage(`Printed ${lastBill.number}.`))
+                  .catch((e) => setMessage(String(e)))
+              }
+            >
+              Print receipt
+            </button>
+            <button type="button" className="secondary" onClick={() => window.print()}>
+              Print A4
+            </button>
+          </>
+        )}
       </div>
+      {preview && (
+        <pre className="receipt-preview printable" aria-label="Receipt preview">
+          {preview.join("\n")}
+        </pre>
+      )}
     </form>
   );
 }

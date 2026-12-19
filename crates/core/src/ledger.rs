@@ -42,6 +42,8 @@ pub enum Account {
     BadDebt,
     /// Sales tax collected, owed to the government.
     TaxPayable,
+    /// Balancing account for balances imported from a previous system.
+    OpeningEquity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

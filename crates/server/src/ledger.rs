@@ -21,6 +21,7 @@ pub fn account_columns(account: Account) -> (&'static str, Uuid) {
         Account::CashShortage => ("cash_shortage", Uuid::nil()),
         Account::BadDebt => ("bad_debt", Uuid::nil()),
         Account::TaxPayable => ("tax_payable", Uuid::nil()),
+        Account::OpeningEquity => ("opening_equity", Uuid::nil()),
     }
 }
 

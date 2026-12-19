@@ -112,3 +112,19 @@ td input { padding: 5px 7px; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
 }
 .suggestions button { width: 100%; text-align: left; background: transparent; color: var(--fg); border: none; }
+
+textarea { font: inherit; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--fg); width: 100%; }
+label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); }
+label.check input { width: auto; }
+.ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.reports { display: grid; gap: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.tile { border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.tile strong { font-size: 20px; }
+.receipt-preview { background: var(--surface); border: 1px dashed var(--border); padding: 12px; width: fit-content; font-size: 13px; }
+
+@media print {
+  body * { visibility: hidden; }
+  .printable, .printable * { visibility: visible; }
+  .printable { position: absolute; left: 0; top: 0; border: none; font-size: 12pt; }
+}

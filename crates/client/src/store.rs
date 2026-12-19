@@ -130,6 +130,12 @@ fn kind_of(mutation: &Mutation) -> &'static str {
         Mutation::InstallmentPayment(_) => "installment_payment",
         Mutation::Bill(_) => "bill",
         Mutation::Visit(_) => "visit",
+        Mutation::SalesReturn(_) => "sales_return",
+        Mutation::WriteOff(_) => "write_off",
+        Mutation::Expense(_) => "expense",
+        Mutation::AgentHandover(_) => "agent_handover",
+        Mutation::DayClose(_) => "day_close",
+        Mutation::OpeningBalance(_) => "opening_balance",
     }
 }
 
@@ -556,6 +562,51 @@ impl Store {
         Self::set_meta(&tx, CURSOR, &cursor.to_string())?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// A bill known on this device, with its customer's name.
+    pub fn bill(
+        &self,
+        bill_id: Uuid,
+    ) -> ClientResult<Option<(npi_core::sync::BillData, Option<String>)>> {
+        let row: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT mutation FROM events WHERE id = ?1 AND kind = 'bill'",
+                params![bill_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(json) = row else {
+            return Ok(None);
+        };
+        let Mutation::Bill(bill) = serde_json::from_str::<Mutation>(&json)? else {
+            return Err(ClientError::Corrupt("event kind does not match".into()));
+        };
+        let name = match bill.customer_id {
+            Some(c) => self.customer(c)?.map(|c| c.name),
+            None => None,
+        };
+        Ok(Some((bill, name)))
+    }
+
+    /// Record one more print of a receipt; returns how many times it had
+    /// been printed before (0 = original, more = duplicate).
+    pub fn count_print(&self, id: Uuid) -> ClientResult<u32> {
+        let key = format!("printed:{id}");
+        let before = Self::get_meta(&self.conn, &key)?
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0);
+        Self::set_meta(&self.conn, &key, &(before + 1).to_string())?;
+        Ok(before)
+    }
+
+    pub fn get_setting(&self, key: &str) -> ClientResult<Option<String>> {
+        Self::get_meta(&self.conn, &format!("setting:{key}"))
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> ClientResult<()> {
+        Self::set_meta(&self.conn, &format!("setting:{key}"), value)
     }
 
     /// For tests and benchmarks: bulk insert confirmed customers.

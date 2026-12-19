@@ -60,6 +60,49 @@ export type PlanAmounts = {
   advance: number;
   financed: number;
 };
+export type DayTotals = {
+  sales: number;
+  discounts: number;
+  credit_given: number;
+  collected_at_shop: number;
+  collected_by_agents: number;
+  agent_handovers: number;
+  expenses: number;
+  returns: number;
+  cash_movement: number;
+};
+export type DayReport = {
+  date: string;
+  totals: DayTotals;
+  closings: { id: string; expected_cash: number; counted_cash: number; variance: number; created_at: string }[];
+  cash_balance: number;
+};
+export type Dashboard = {
+  today: DayTotals;
+  receivable: number;
+  customers_owing: number;
+  overdue: number;
+  plans_overdue: number;
+  cash_in_drawer: number;
+  agents: { agent_id: string; name: string; holding: number }[];
+  broken_promises: number;
+};
+export type Promise_ = {
+  visit_id: string;
+  customer_id: string;
+  customer_name: string;
+  promise_date: string;
+  promise_amount: number | null;
+  paid_since: number;
+  status: "kept" | "broken" | "upcoming";
+};
+export type Settings = {
+  shop_name: string;
+  cashier_discount_bps: number;
+  receipt_header: string;
+  receipt_footer: string;
+  receipt_width: number;
+};
 export type Rejected = { idempotency_key: string; kind: string; reason: string };
 
 export const api = {
@@ -82,4 +125,24 @@ export const api = {
   planAmounts: (cashPrice: number, markupBps: number, advance: number) =>
     invoke<PlanAmounts>("plan_amounts", { cashPrice, markupBps, advance }),
   rejected: () => invoke<Rejected[]>("rejected"),
+  recordReturn: (customerId: string | null, amount: number, refundCash: boolean, reason: string) =>
+    invoke<string>("record_return", { customerId, amount, refundCash, reason }),
+  recordWriteOff: (customerId: string, amount: number, reason: string) =>
+    invoke<string>("record_write_off", { customerId, amount, reason }),
+  recordExpense: (category: string, amount: number, note: string | null) =>
+    invoke<string>("record_expense", { category, amount, note }),
+  recordHandover: (agentId: string, counted: number) =>
+    invoke<string>("record_handover", { agentId, counted }),
+  recordDayClose: (businessDate: string, countedCash: number, note: string | null) =>
+    invoke<string>("record_day_close", { businessDate, countedCash, note }),
+  dayReport: (date?: string) =>
+    invoke<DayReport>("fetch_report", { path: date ? `/v1/reports/day?date=${date}` : "/v1/reports/day" }),
+  dashboard: () => invoke<Dashboard>("fetch_report", { path: "/v1/reports/dashboard" }),
+  promises: () => invoke<Promise_[]>("fetch_report", { path: "/v1/reports/promises" }),
+  settings: () => invoke<Settings>("fetch_report", { path: "/v1/settings" }),
+  saveSettings: (settings: Omit<Settings, "shop_name">) => invoke<Settings>("save_settings", { settings }),
+  getPrinter: () => invoke<string | null>("get_printer"),
+  setPrinter: (printer: string) => invoke<void>("set_printer", { printer }),
+  receiptPreview: (billId: string) => invoke<string[]>("receipt_preview", { billId }),
+  printReceipt: (billId: string) => invoke<void>("print_receipt", { billId }),
 };

@@ -10,6 +10,7 @@ use npi_client::{
 };
 use npi_core::Paisa;
 use npi_core::money::Bps;
+use npi_core::receipt;
 use npi_core::schedule::{self, Due, Frequency, Markup, PlanAmounts, PlanTerms};
 use serde::Serialize;
 use tauri::{Emitter, Manager, State};
@@ -157,6 +158,221 @@ fn rejected(client: State<'_, Shared>) -> Result<Vec<RejectedItem>, String> {
     client.rejected().map_err(msg)
 }
 
+#[tauri::command]
+fn record_return(
+    client: State<'_, Shared>,
+    customer_id: Option<Uuid>,
+    amount: i64,
+    refund_cash: bool,
+    reason: String,
+) -> Result<Uuid, String> {
+    client
+        .record_return(customer_id, amount, refund_cash, &reason)
+        .map_err(msg)
+}
+
+#[tauri::command]
+fn record_write_off(
+    client: State<'_, Shared>,
+    customer_id: Uuid,
+    amount: i64,
+    reason: String,
+) -> Result<Uuid, String> {
+    client
+        .record_write_off(customer_id, amount, &reason)
+        .map_err(msg)
+}
+
+#[tauri::command]
+fn record_expense(
+    client: State<'_, Shared>,
+    category: String,
+    amount: i64,
+    note: Option<String>,
+) -> Result<Uuid, String> {
+    client.record_expense(&category, amount, note).map_err(msg)
+}
+
+#[tauri::command]
+fn record_handover(
+    client: State<'_, Shared>,
+    agent_id: Uuid,
+    counted: i64,
+) -> Result<Uuid, String> {
+    client.record_handover(agent_id, counted).map_err(msg)
+}
+
+#[tauri::command]
+fn record_day_close(
+    client: State<'_, Shared>,
+    business_date: Date,
+    counted_cash: i64,
+    note: Option<String>,
+) -> Result<Uuid, String> {
+    client
+        .record_day_close(business_date, counted_cash, note)
+        .map_err(msg)
+}
+
+/// Online report or settings read; `path` is limited to known endpoints.
+#[tauri::command]
+async fn fetch_report(
+    client: State<'_, Shared>,
+    path: String,
+) -> Result<serde_json::Value, String> {
+    let allowed = [
+        "/v1/reports/day",
+        "/v1/reports/promises",
+        "/v1/reports/dashboard",
+        "/v1/settings",
+    ];
+    let base = path.split('?').next().unwrap_or("");
+    if !allowed.contains(&base) {
+        return Err("unknown report".into());
+    }
+    let value = client.get_json(&path).await.map_err(msg)?;
+    if base == "/v1/settings" {
+        // Cache receipt settings so receipts print offline.
+        let _ = client.set_setting("receipt", &value.to_string());
+    }
+    Ok(value)
+}
+
+#[tauri::command]
+async fn save_settings(
+    client: State<'_, Shared>,
+    settings: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let value = client
+        .put_json("/v1/settings", settings)
+        .await
+        .map_err(msg)?;
+    let _ = client.set_setting("receipt", &value.to_string());
+    Ok(value)
+}
+
+#[tauri::command]
+fn get_printer(client: State<'_, Shared>) -> Result<Option<String>, String> {
+    client.get_setting("printer").map_err(msg)
+}
+
+#[tauri::command]
+fn set_printer(client: State<'_, Shared>, printer: String) -> Result<(), String> {
+    client.set_setting("printer", printer.trim()).map_err(msg)
+}
+
+struct ReceiptSettings {
+    header: String,
+    footer: String,
+    width: usize,
+}
+
+fn receipt_settings(client: &Client) -> ReceiptSettings {
+    let cached = client
+        .get_setting("receipt")
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+    let text = |key: &str, default: &str| {
+        cached
+            .as_ref()
+            .and_then(|v| v[key].as_str())
+            .unwrap_or(default)
+            .to_owned()
+    };
+    let shop = text("shop_name", "");
+    let header = text("receipt_header", "");
+    ReceiptSettings {
+        header: if header.is_empty() { shop } else { header },
+        footer: text("receipt_footer", "Thank you!"),
+        width: cached
+            .as_ref()
+            .and_then(|v| v["receipt_width"].as_u64())
+            .and_then(|w| usize::try_from(w).ok())
+            .unwrap_or(48),
+    }
+}
+
+fn now_text() -> String {
+    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute()
+    )
+}
+
+/// Receipt text for on-screen preview (does not count as a print).
+#[tauri::command]
+fn receipt_preview(client: State<'_, Shared>, bill_id: Uuid) -> Result<Vec<String>, String> {
+    let (bill, customer) = client.bill(bill_id).map_err(msg)?.ok_or("bill not found")?;
+    let settings = receipt_settings(&client);
+    let printed_at = now_text();
+    receipt::receipt_lines(&receipt::ReceiptInput {
+        header: &settings.header,
+        footer: &settings.footer,
+        width: settings.width,
+        bill: &bill,
+        customer_name: customer.as_deref(),
+        printed_at: &printed_at,
+        duplicate: false,
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Send a receipt to the thermal printer. Reprints are marked DUPLICATE.
+#[tauri::command]
+fn print_receipt(client: State<'_, Shared>, bill_id: Uuid) -> Result<(), String> {
+    let printer = client
+        .get_setting("printer")
+        .map_err(msg)?
+        .filter(|p| !p.is_empty())
+        .ok_or("Set the receipt printer in Settings first.")?;
+    let (bill, customer) = client.bill(bill_id).map_err(msg)?.ok_or("bill not found")?;
+    let settings = receipt_settings(&client);
+    let printed_at = now_text();
+    let previous = client.count_print(bill_id).map_err(msg)?;
+    let bytes = receipt::render_escpos(&receipt::ReceiptInput {
+        header: &settings.header,
+        footer: &settings.footer,
+        width: settings.width,
+        bill: &bill,
+        customer_name: customer.as_deref(),
+        printed_at: &printed_at,
+        duplicate: previous > 0,
+    })
+    .map_err(|e| e.to_string())?;
+    send_to_printer(&printer, &bytes)
+}
+
+/// Raw bytes to a printer: a device or share path (`/dev/usb/lp0`,
+/// `\\localhost\POS80`) is written directly; otherwise the value is a
+/// printer name (CUPS raw queue on Linux/macOS, shared printer on Windows).
+fn send_to_printer(printer: &str, bytes: &[u8]) -> Result<(), String> {
+    if printer.contains('/') || printer.contains('\\') {
+        return std::fs::write(printer, bytes).map_err(|e| format!("printer {printer}: {e}"));
+    }
+    if cfg!(windows) {
+        let share = format!(r"\\localhost\{printer}");
+        return std::fs::write(&share, bytes).map_err(|e| format!("printer {share}: {e}"));
+    }
+    let file = std::env::temp_dir().join(format!("npi-receipt-{}.bin", Uuid::now_v7()));
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    let status = std::process::Command::new("lp")
+        .args(["-d", printer, "-o", "raw"])
+        .arg(&file)
+        .status()
+        .map_err(|e| format!("lp: {e}"));
+    let _ = std::fs::remove_file(&file);
+    match status? {
+        s if s.success() => Ok(()),
+        s => Err(format!("lp failed: {s}")),
+    }
+}
+
 /// Sync every 20 seconds while logged in; tell the UI when something changed.
 fn spawn_background_sync(app: tauri::AppHandle, client: Shared) {
     tauri::async_runtime::spawn(async move {
@@ -207,6 +423,17 @@ pub fn run() {
             preview_schedule,
             plan_amounts,
             rejected,
+            record_return,
+            record_write_off,
+            record_expense,
+            record_handover,
+            record_day_close,
+            fetch_report,
+            save_settings,
+            get_printer,
+            set_printer,
+            receipt_preview,
+            print_receipt,
         ])
         .run(tauri::generate_context!());
     if let Err(err) = result {

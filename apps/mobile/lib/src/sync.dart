@@ -4,6 +4,7 @@
 import 'package:uuid/uuid.dart';
 
 import 'api.dart';
+import 'location.dart';
 import 'store.dart';
 import 'wire.dart';
 
@@ -18,12 +19,14 @@ class SyncReport {
 }
 
 class Recovery {
-  Recovery(this.store, this.api, {DateTime Function()? clock})
-    : _now = clock ?? DateTime.now;
+  Recovery(this.store, this.api, {DateTime Function()? clock, Locator? locator})
+    : _now = clock ?? DateTime.now,
+      locator = locator ?? NoLocator();
 
   final Store store;
   final Api api;
   final DateTime Function() _now;
+  final Locator locator;
 
   Future<String> deviceId() async {
     final existing = await store.getMeta('device_id');
@@ -84,6 +87,7 @@ class Recovery {
       throw ArgumentError('promised amount must be greater than zero');
     }
     final visitId = _uuid.v7();
+    final position = await locator.current();
     await store.record(
       item: pushItem(
         idempotencyKey: _uuid.v7(),
@@ -96,6 +100,9 @@ class Recovery {
           promiseDate: promiseDate,
           promiseAmount: promiseAmount,
           note: note?.trim().isEmpty ?? true ? null : note!.trim(),
+          latitudeE6: position?.latitudeE6,
+          longitudeE6: position?.longitudeE6,
+          accuracyM: position?.accuracyM,
         ),
       ),
       recordId: visitId,
@@ -103,6 +110,12 @@ class Recovery {
       delta: 0,
     );
     return visitId;
+  }
+
+  /// Promises from the shop's report (online only).
+  Future<List<Map<String, Object?>>> promises() async {
+    final list = await api.getList('/v1/reports/promises');
+    return list.map((p) => (p as Map).cast<String, Object?>()).toList();
   }
 
   /// Push everything queued, then pull until up to date. Safe to repeat;

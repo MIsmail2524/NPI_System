@@ -1,7 +1,14 @@
-use anyhow::Result;
-use npi_server::{AppState, app, config::Config};
+use anyhow::{Context, Result, bail};
+use npi_server::{AppState, admin, app, config::Config};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
+
+const USAGE: &str = "usage:
+  npi-server                       run the API server
+  npi-server create-shop <code> <shop name> <owner name> <owner phone>
+                                   (owner password from NPI_OWNER_PASSWORD)
+  npi-server import-customers <shop code> <file.csv> [--commit]
+                                   dry run unless --commit";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -17,6 +24,38 @@ async fn main() -> Result<()> {
         .await?;
     sqlx::migrate!("./migrations").run(&db).await?;
 
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        None => serve(config, db).await,
+        Some("create-shop") => {
+            let [_, code, name, owner, phone] = args.as_slice() else {
+                bail!("{USAGE}");
+            };
+            let password = std::env::var("NPI_OWNER_PASSWORD")
+                .context("set NPI_OWNER_PASSWORD to the owner's first password")?;
+            let id = admin::create_shop(&db, code, name, owner, phone, &password).await?;
+            println!("created shop {code} ({id})");
+            Ok(())
+        }
+        Some("import-customers") => {
+            let (code, file) = match args.as_slice() {
+                [_, code, file] | [_, code, file, _] => (code, file),
+                _ => bail!("{USAGE}"),
+            };
+            let commit = args.get(3).map(String::as_str) == Some("--commit");
+            let text = std::fs::read_to_string(file).with_context(|| format!("reading {file}"))?;
+            let report = admin::import_customers(&db, code, &text, commit).await?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            if !report.errors.is_empty() || !report.rejected.is_empty() {
+                bail!("import has errors; nothing was written");
+            }
+            Ok(())
+        }
+        Some(_) => bail!("{USAGE}"),
+    }
+}
+
+async fn serve(config: Config, db: sqlx::PgPool) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "npi-server listening");
     axum::serve(listener, app(AppState::new(db)))

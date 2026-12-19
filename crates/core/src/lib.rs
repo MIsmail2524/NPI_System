@@ -8,6 +8,7 @@ pub mod ledger;
 pub mod money;
 pub mod posting;
 pub mod qty;
+pub mod receipt;
 pub mod schedule;
 pub mod sync;
 

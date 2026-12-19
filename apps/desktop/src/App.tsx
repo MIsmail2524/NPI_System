@@ -5,13 +5,19 @@ import { BillForm } from "./BillForm";
 import { Customers } from "./Customers";
 import { InstallmentForm } from "./InstallmentForm";
 import { Login } from "./Login";
+import { Operations } from "./Operations";
+import { Reports } from "./Reports";
+import { SettingsPage } from "./SettingsPage";
 import "./App.css";
 
-type Tab = "customers" | "bill" | "installment";
+type Tab = "customers" | "bill" | "installment" | "operations" | "reports" | "settings";
 const TABS: { id: Tab; label: string; key: string }[] = [
   { id: "customers", label: "Customers", key: "1" },
   { id: "bill", label: "New bill", key: "2" },
   { id: "installment", label: "Installment sale", key: "3" },
+  { id: "operations", label: "Cash & returns", key: "4" },
+  { id: "reports", label: "Reports", key: "5" },
+  { id: "settings", label: "Settings", key: "6" },
 ];
 
 function App() {
@@ -115,6 +121,9 @@ function App() {
         {tab === "customers" && <Customers refreshKey={refreshKey} onChanged={refresh} />}
         {tab === "bill" && <BillForm onSaved={refresh} />}
         {tab === "installment" && <InstallmentForm onSaved={refresh} />}
+        {tab === "operations" && <Operations onChanged={refresh} />}
+        {tab === "reports" && <Reports refreshKey={refreshKey} />}
+        {tab === "settings" && <SettingsPage />}
       </main>
     </div>
   );

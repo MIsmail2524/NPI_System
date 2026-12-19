@@ -176,6 +176,18 @@ impl Api {
         Ok(response.json().await?)
     }
 
+    pub async fn get_json(&self, path: &str) -> ClientResult<serde_json::Value> {
+        self.authed(Method::GET, path, None).await
+    }
+
+    pub async fn put_json(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+    ) -> ClientResult<serde_json::Value> {
+        self.authed(Method::PUT, path, Some(body)).await
+    }
+
     pub async fn push(&self, items: &[PushItem]) -> ClientResult<PushResponse> {
         self.authed(
             Method::POST,

@@ -274,3 +274,70 @@ fn invalid_input_is_refused_before_queueing() {
     );
     assert_eq!(c.status().unwrap().pending, 1); // only the customer
 }
+
+#[sqlx::test(migrations = "../server/migrations")]
+async fn shop_operations_sync_and_reports(db: PgPool) {
+    let shop = start(&db).await;
+    let owner = client(&shop, "03000000001").await;
+    let agent = client(&shop, "03000000003").await;
+    let ali = owner
+        .save_customer(CustomerInput {
+            name: "Ali".into(),
+            assigned_agent_id: Some(shop.agent),
+            ..Default::default()
+        })
+        .unwrap();
+    let (bill_id, _) = owner
+        .create_bill(BillInput {
+            customer_id: Some(ali),
+            lines: vec![line(1, 10_000)],
+            discount: 0,
+            paid_now: 4_000,
+        })
+        .unwrap();
+    owner
+        .record_return(Some(ali), 1_000, false, "Wrong size")
+        .unwrap();
+    owner.record_expense("Tea", 300, None).unwrap();
+    owner.sync().await.unwrap();
+
+    agent.sync().await.unwrap();
+    agent.record_payment(ali, 2_000).unwrap();
+    agent.sync().await.unwrap();
+
+    owner.record_handover(shop.agent, 1_900).unwrap();
+    let day = time::OffsetDateTime::now_utc().date();
+    owner
+        .record_day_close(day, 5_600, Some("Evening".into()))
+        .unwrap();
+    let report = owner.sync().await.unwrap();
+    assert_eq!(report.rejected, 0, "{:?}", owner.rejected().unwrap());
+
+    // 10,000 bill − 4,000 paid − 1,000 return − 2,000 collected
+    assert_eq!(owner.customer(ali).unwrap().unwrap().balance, 3_000);
+    assert_eq!(server_receivable(&db, shop.tenant, ali).await, 3_000);
+    let mut tx = npi_server::db::begin_tenant(&db, shop.tenant)
+        .await
+        .unwrap();
+    // Drawer: 4,000 − 300 + 1,900 = 5,600; counted exactly.
+    assert_eq!(
+        balance(&mut tx, shop.tenant, Account::Cash).await.unwrap(),
+        5_600
+    );
+    assert_eq!(
+        balance(&mut tx, shop.tenant, Account::CashShortage)
+            .await
+            .unwrap(),
+        100
+    );
+    drop(tx);
+
+    let dashboard = owner.get_json("/v1/reports/dashboard").await.unwrap();
+    assert_eq!(dashboard["receivable"], 3_000);
+    assert_eq!(dashboard["agents"][0]["holding"], 0);
+
+    // Receipt numbering: first print original, later prints duplicate.
+    assert!(owner.bill(bill_id).unwrap().is_some());
+    assert_eq!(owner.count_print(bill_id).unwrap(), 0);
+    assert_eq!(owner.count_print(bill_id).unwrap(), 1);
+}
