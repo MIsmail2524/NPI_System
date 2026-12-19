@@ -268,6 +268,29 @@ async fn recovery_schedule_reminders_and_summary(db: PgPool) {
         .unwrap();
     assert_eq!(agent_line["collected"], 100_000);
     assert_eq!(agent_line["payments"], 1);
+    // The schedule can be changed or cleared later.
+    let path = format!("/v1/customers/{c}/recovery");
+    let (status, plan) = call(&app, Method::GET, &path, Some(owner), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(plan["frequency"], "daily");
+    let set = |body: Value| call(&app, Method::PUT, &path, Some(owner), Some(body));
+    let (status, plan) = set(json!({ "frequency": "weekly", "amount": 250_000, "anchor": today.to_string(), "marketing_opt_in": true })).await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert_eq!(plan["amount"], 250_000);
+    let (status, _) = set(
+        json!({ "frequency": "yearly", "amount": null, "anchor": null, "marketing_opt_in": false }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, plan) = set(
+        json!({ "frequency": null, "amount": null, "anchor": null, "marketing_opt_in": false }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(plan["anchor"], Value::Null);
+    let (status, _) = call(&app, Method::PUT, &path, Some(&agent), Some(plan)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
     // Agents see only their own line.
     let (_, mine) = call(
         &app,

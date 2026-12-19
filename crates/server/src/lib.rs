@@ -106,6 +106,10 @@ pub fn app(state: AppState) -> Router {
         .route("/recovery/today", get(routes::growth::recovery_today))
         .route("/recovery/summary", get(routes::growth::recovery_summary))
         .route(
+            "/customers/{id}/recovery",
+            get(routes::growth::get_recovery_plan).put(routes::growth::set_recovery_plan),
+        )
+        .route(
             "/campaigns",
             get(routes::growth::campaigns).post(routes::growth::create_campaign),
         )

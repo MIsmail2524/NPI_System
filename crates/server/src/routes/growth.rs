@@ -129,6 +129,85 @@ pub async fn recovery_today(
     Ok(Json(items))
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct RecoveryPlan {
+    /// `daily`, `weekly`, `fortnightly` or `monthly`; `None` = no schedule.
+    pub frequency: Option<String>,
+    pub amount: Option<i64>,
+    pub anchor: Option<Date>,
+    pub marketing_opt_in: bool,
+}
+
+/// `GET /v1/customers/{id}/recovery`
+pub async fn get_recovery_plan(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<RecoveryPlan>> {
+    auth.require(STAFF)?;
+    let mut tx = state.begin_tenant(auth.tenant_id).await?;
+    let plan: Option<RecoveryPlan> = sqlx::query_as(
+        "SELECT recovery_frequency AS frequency, recovery_amount AS amount,
+                recovery_anchor AS anchor, marketing_opt_in
+           FROM customers WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    plan.map(Json).ok_or(ApiError::NotFound)
+}
+
+/// `PUT /v1/customers/{id}/recovery` (owner, manager) — set or clear the
+/// collection schedule and record marketing consent.
+pub async fn set_recovery_plan(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(plan): Json<RecoveryPlan>,
+) -> ApiResult<Json<RecoveryPlan>> {
+    auth.require(MANAGERS)?;
+    if plan
+        .frequency
+        .as_deref()
+        .is_some_and(|f| crate::recovery::parse_frequency(f).is_none())
+        || plan.amount.is_some_and(|a| a <= 0)
+        || (plan.frequency.is_none() && plan.amount.is_some())
+    {
+        return Err(ApiError::BadRequest("invalid recovery schedule".into()));
+    }
+    let mut tx = state.begin_tenant(auth.tenant_id).await?;
+    let updated = sqlx::query(
+        "UPDATE customers SET recovery_frequency = $2, recovery_amount = $3,
+                recovery_anchor = CASE WHEN $2::text IS NULL THEN NULL ELSE $4 END,
+                marketing_opt_in = $5, updated_at = now()
+          WHERE id = $1",
+    )
+    .bind(id)
+    .bind(plan.frequency.as_deref())
+    .bind(plan.amount)
+    .bind(plan.anchor)
+    .bind(plan.marketing_opt_in)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if updated == 0 {
+        return Err(ApiError::NotFound);
+    }
+    audit(
+        &mut tx,
+        auth.tenant_id,
+        Some(auth.user_id),
+        Some(auth.device_id),
+        "recovery_plan_changed",
+        "customer",
+        Some(id),
+    )
+    .await?;
+    tx.commit().await?;
+    get_recovery_plan(State(state), auth, Path(id)).await
+}
+
 #[derive(Debug, Deserialize)]
 pub struct RangeQuery {
     pub from: Option<Date>,
