@@ -130,6 +130,12 @@ fn kind_of(mutation: &Mutation) -> &'static str {
         Mutation::InstallmentPayment(_) => "installment_payment",
         Mutation::Bill(_) => "bill",
         Mutation::Visit(_) => "visit",
+        Mutation::SalesReturn(_) => "sales_return",
+        Mutation::WriteOff(_) => "write_off",
+        Mutation::Expense(_) => "expense",
+        Mutation::AgentHandover(_) => "agent_handover",
+        Mutation::DayClose(_) => "day_close",
+        Mutation::OpeningBalance(_) => "opening_balance",
     }
 }
 
