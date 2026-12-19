@@ -7,8 +7,8 @@
 //! - Payments of any amount are applied to the oldest unpaid due first (FIFO);
 //!   money beyond the plan total is reported as `excess`, never lost.
 
-use chrono::{Days, Months, NaiveDate};
 use serde::{Deserialize, Serialize};
+use time::{Date, Month, SignedDuration};
 
 use crate::error::{CoreError, CoreResult};
 use crate::money::{Bps, Paisa};
@@ -30,7 +30,7 @@ pub enum Frequency {
 pub struct Due {
     /// 1-based position in the plan.
     pub seq: u32,
-    pub date: NaiveDate,
+    pub date: Date,
     pub amount: Paisa,
 }
 
@@ -96,7 +96,7 @@ pub fn generate(
     financed: Paisa,
     count: u32,
     frequency: Frequency,
-    first_due: NaiveDate,
+    first_due: Date,
 ) -> CoreResult<Vec<Due>> {
     if count == 0 || count > MAX_INSTALLMENTS {
         return Err(CoreError::InvalidInstallmentCount {
@@ -120,15 +120,25 @@ pub fn generate(
         .collect()
 }
 
-fn due_date(first: NaiveDate, frequency: Frequency, index: u32) -> CoreResult<NaiveDate> {
+fn due_date(first: Date, frequency: Frequency, index: u32) -> CoreResult<Date> {
     let date = match frequency {
-        Frequency::Daily => first.checked_add_days(Days::new(u64::from(index))),
-        Frequency::Weekly => first.checked_add_days(Days::new(7 * u64::from(index))),
-        Frequency::Fortnightly => first.checked_add_days(Days::new(15 * u64::from(index))),
+        Frequency::Daily => first.checked_add(SignedDuration::days(i64::from(index))),
+        Frequency::Weekly => first.checked_add(SignedDuration::days(7 * i64::from(index))),
+        Frequency::Fortnightly => first.checked_add(SignedDuration::days(15 * i64::from(index))),
         // Always offset from the first due, so the day-of-month anchor is kept.
-        Frequency::Monthly => first.checked_add_months(Months::new(index)),
+        Frequency::Monthly => add_months(first, index),
     };
     date.ok_or(CoreError::DateOutOfRange)
+}
+
+/// Same day of month `months` later, clamped to the last day of that month.
+fn add_months(date: Date, months: u32) -> Option<Date> {
+    let (year, month, day) = date.to_calendar_date();
+    let index = i64::from(year) * 12 + i64::from(u8::from(month)) - 1 + i64::from(months);
+    let year = i32::try_from(index.div_euclid(12)).ok()?;
+    let month = Month::try_from(u8::try_from(index.rem_euclid(12) + 1).ok()?).ok()?;
+    let day = day.min(time::util::days_in_month(month, year));
+    Date::from_calendar_date(year, month, day).ok()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,7 +163,7 @@ pub struct ScheduleStatus {
 }
 
 /// State of a plan after `total_paid` has been received, as of `as_of`.
-pub fn status(dues: &[Due], total_paid: Paisa, as_of: NaiveDate) -> CoreResult<ScheduleStatus> {
+pub fn status(dues: &[Due], total_paid: Paisa, as_of: Date) -> CoreResult<ScheduleStatus> {
     if total_paid.is_negative() {
         return Err(CoreError::Invalid("total paid cannot be negative"));
     }
@@ -161,7 +171,7 @@ pub fn status(dues: &[Due], total_paid: Paisa, as_of: NaiveDate) -> CoreResult<S
     let mut left = total_paid;
     let mut states = Vec::with_capacity(dues.len());
     let mut overdue = Paisa::ZERO;
-    let mut oldest_unpaid: Option<NaiveDate> = None;
+    let mut oldest_unpaid: Option<Date> = None;
     for due in dues {
         let paid = if left >= due.amount { due.amount } else { left };
         left = left.checked_sub(paid)?;
@@ -184,7 +194,7 @@ pub fn status(dues: &[Due], total_paid: Paisa, as_of: NaiveDate) -> CoreResult<S
         outstanding: total.checked_sub(applied)?,
         excess: left,
         overdue,
-        days_overdue: oldest_unpaid.map_or(0, |d| (as_of - d).num_days()),
+        days_overdue: oldest_unpaid.map_or(0, |d| (as_of - d).whole_days()),
     })
 }
 
@@ -201,7 +211,7 @@ pub fn allocate(dues: &[Due], already_paid: Paisa, payment: Paisa) -> CoreResult
     if !payment.is_positive() {
         return Err(CoreError::NonPositiveAmount);
     }
-    let day = NaiveDate::MIN;
+    let day = Date::MIN;
     let before = status(dues, already_paid, day)?;
     let after = status(dues, already_paid.checked_add(payment)?, day)?;
     let applied = before
@@ -237,8 +247,8 @@ mod tests {
 
     use super::*;
 
-    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    fn d(y: i32, m: u8, day: u8) -> Date {
+        Date::from_calendar_date(y, Month::try_from(m).unwrap(), day).unwrap()
     }
 
     fn p(n: i64) -> Paisa {
@@ -318,6 +328,14 @@ mod tests {
     }
 
     #[test]
+    fn monthly_crosses_year_end() {
+        let dues = generate(p(300), 3, Frequency::Monthly, d(2027, 11, 30)).unwrap();
+        assert_eq!(dues[1].date, d(2027, 12, 30));
+        assert_eq!(dues[2].date, d(2028, 1, 30));
+        assert_eq!(add_months(d(2027, 1, 15), 25), Some(d(2029, 2, 15)));
+    }
+
+    #[test]
     fn daily_weekly_fortnightly_steps() {
         let start = d(2027, 12, 30);
         let daily = generate(p(300), 3, Frequency::Daily, start).unwrap();
@@ -350,7 +368,7 @@ mod tests {
             Err(CoreError::InstallmentTooSmall { count: 3 })
         );
         assert_eq!(
-            generate(p(100), 2, Frequency::Monthly, NaiveDate::MAX),
+            generate(p(100), 2, Frequency::Monthly, Date::MAX),
             Err(CoreError::DateOutOfRange)
         );
     }
@@ -412,7 +430,7 @@ mod tests {
             financed in 1_000i64..100_000_000_000,
             count in 1u32..200,
             freq in arb_freq(),
-            day in 1u32..=28,
+            day in 1u8..=28,
         ) {
             let dues = generate(Paisa::new(financed), count, freq, d(2027, 1, day)).unwrap();
             prop_assert_eq!(Paisa::checked_sum(dues.iter().map(|x| x.amount)).unwrap(), Paisa::new(financed));
