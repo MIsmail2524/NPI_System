@@ -31,6 +31,8 @@ export function SettingsPage() {
         receipt_header: settings.receipt_header,
         receipt_footer: settings.receipt_footer,
         receipt_width: settings.receipt_width,
+        payment_reminders: settings.payment_reminders,
+        reminder_hour: settings.reminder_hour,
       });
       setSettings(saved);
       setMessage("Saved.");
