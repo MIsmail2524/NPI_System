@@ -1,5 +1,6 @@
 //! NPI System API server.
 
+pub mod admin;
 pub mod auth;
 pub mod config;
 pub mod db;
@@ -59,7 +60,14 @@ pub fn app(state: AppState) -> Router {
         .route("/me", get(auth::me))
         .route("/sync/push", post(sync::push))
         .route("/sync/pull", get(sync::pull))
-        .route("/stream", get(sync::stream));
+        .route("/stream", get(sync::stream))
+        .route(
+            "/settings",
+            get(routes::settings::get).put(routes::settings::put),
+        )
+        .route("/reports/day", get(routes::reports::day))
+        .route("/reports/promises", get(routes::reports::promises))
+        .route("/reports/dashboard", get(routes::reports::dashboard));
     Router::new()
         .nest("/v1", v1)
         .layer(TraceLayer::new_for_http())
