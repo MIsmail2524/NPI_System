@@ -3,13 +3,20 @@
 > Keep this file current. Anyone (human or LLM) picking up the project should be able to continue from here alone.
 > Read order: `AGENTS.md` → this file → `docs/plan/ROADMAP.md` → latest `docs/plan/phase-*.md`.
 
-## Current state (2026-12-19, 11:45)
+## Current state (2026-12-19, afternoon)
 - **Repo:** github.com/MIsmail2524/NPI_System (private).
-- **Merged to `main`:** PR #1 (Phase 0 foundations), PR #2 (Phase 1 money core + ledger DB). Both green on all 7 CI checks.
-- **Open: PR #10 `feature/auth-sync` (Phase 2)** — Argon2id login with DB lockout (5 fails → 15 min), devices with bill prefixes (D01…), opaque access (15 min) / refresh (30 days, rotating, reuse revokes family) tokens stored as SHA-256, `AuthUser` extractor + roles, audit log of logins; sync push (savepoint per item, receipts for idempotency, deferred checks per item), pull (cursor), WebSocket hints (in-process broadcast; single instance). Migrations 4–5. Tests: `tests/auth_api.rs` (11), `tests/sync_api.rs` (9, incl. chaos + 1,000-change timing). Docs: `docs/research/02-auth-and-sync.md`, `docs/SYNC.md`.
-  - Local verification of Phase 2 **not possible** (machine crashing); waiting on CI.
-- **Phase 3 (desktop MVP):** plan written (`docs/plan/phase-03-desktop-mvp.md`), no code yet.
-- **Dependabot PRs #3–#9:** opened automatically (major bumps: actions/checkout 7, setup-node 7, gitleaks-action 3, pnpm/action-setup 6, typescript 7, cupertino_icons 2). Not reviewed or merged — each needs its CI run and a changelog check.
+- **Merged to `main`:** #1 Phase 0, #2 Phase 1, #10 Phase 2 (all 7 CI checks green; 86 Rust tests).
+- **Open PR #11 `feature/desktop-mvp` (Phase 3)** — draft:
+  - `crates/core/src/sync.rs`: wire types shared by server and clients; `bill` and `visit` mutations; `receivable_delta()`.
+  - Server: bills + bill lines (migration 6), device-prefixed bill numbers, cashier 2% discount limit, agents limited to assigned customers (push and pull), `customer_id` + `delta` on every change.
+  - `crates/client` (`npi-client`): SQLite store (FTS5 search, balances, events, outbox, cursor), API client with refresh, `Client` facade, sync engine. Tests: end-to-end against an in-process server on Postgres (`tests/e2e.rs`), 100k-customer search benchmark (`tests/search_perf.rs`).
+  - Desktop (Tauri): commands over `npi-client`, background sync every 20 s; React screens: login, customers + statement + receive payment, new bill (Ctrl+Enter), installment sale with schedule preview (amounts computed in Rust). Vitest money tests.
+  - Not yet: printing, cash book/day-end, returns/approvals UI, Candela import, Urdu labels, SQLCipher, OS keyring for tokens.
+- **Open PR #12 `feature/recovery-app` (Phase 4, stacked on #11)** — draft:
+  - Server: `visit` mutation + `visits` table (migration 7).
+  - Flutter `apps/mobile`: `lib/src/{money,wire,store,api,sync,secure_tokens,screens}.dart`; tests: money, wire contract (shared fixtures), sync engine against a fake server, widget smoke test.
+  - Not yet: GPS capture, photo proof, Bluetooth printing, desktop agent-handover screen, broken-promise list, orders (with WhatsApp in Phase 5).
+- **Dependabot PRs #3–#9:** untouched; need review (major version bumps).
 
 ## BLOCKERS
 1. **Faulty RAM — getting worse.** 13 kernel-logged crashes in the first 47 minutes after the 10:54 reboot; rustc hangs and crashes on every build; even `cargo clean` + rebuild fails 5/5 times. Local development is impossible until the memory is fixed (memtest86+, remove/reseat the SODIMM on the ThinkPad T14 Gen 1). CI is the only trustworthy build.
@@ -46,9 +53,12 @@
 | 2026-12-19 | API always runs tenant work as role `npi_app` via `SET LOCAL ROLE`, so RLS applies regardless of connection user | crates/server/src/db.rs |
 | 2026-12-19 | CI is the source of truth while the dev machine is unstable | CONTEXT.md |
 | 2026-12-19 | Opaque server-side tokens instead of JWT (instant revoke for lost phones / fired agents) | docs/research/02-auth-and-sync.md |
+| 2026-12-19 | Offline client logic lives in `crates/client` (no Tauri dependency) so CI can test it end-to-end; Tauri is a thin command layer | crates/client |
+| 2026-12-19 | Server sends each change's balance effect (`delta`) so the Flutter app needs no money rules | docs/SYNC.md |
+| 2026-12-19 | rusqlite pinned to 0.41 so it shares patched libsqlite3-sys 0.39 with sqlx (one `links = sqlite3` allowed) | crates/client/Cargo.toml |
 | 2026-12-19 | Login resolves the shop via SECURITY DEFINER functions; tenants/devices/sessions are RLS-enabled but not FORCE'd so those functions can run before a tenant context exists | migration 4 |
 
 ## Next step
-1. PR #10 green → merge.
-2. Phase 3 slice 1: Tauri local store + outbox + sync engine (see plan). Needs a working build machine — Tauri crates are where local compiles hang.
-3. Known gap before Phase 4: agents pull the whole shop's change log; filter to assigned customers.
+1. Get #11 green → merge; retarget #12 to `main` → green → merge.
+2. Phase 3 remaining slices (printing, day-end, approvals, Candela import) and Phase 4 remaining slices (GPS, handover screen, promises list).
+3. Phase 5: WhatsApp Cloud API notifications + orders.
