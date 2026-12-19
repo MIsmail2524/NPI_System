@@ -1,0 +1,287 @@
+//! Offline-first client core shared by NPI System apps.
+//!
+//! Every command works offline: it validates with the shared `npi-core`
+//! rules, updates the local store and queues a mutation. [`Client::sync`]
+//! pushes queued mutations and pulls everyone else's changes.
+
+pub mod api;
+pub mod error;
+pub mod store;
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+
+use npi_core::schedule::Frequency;
+use npi_core::sync::{
+    BillData, BillLine, CustomerData, InstallmentPaymentData, InstallmentSaleData, MAX_PUSH,
+    MarkupData, Mutation, PaymentData, PushItem,
+};
+use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+pub use api::{Api, Session};
+pub use error::{ClientError, ClientResult};
+pub use store::{CustomerRow, RejectedItem, StatementLine, Store};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CustomerInput {
+    /// `None` creates a new customer.
+    pub id: Option<Uuid>,
+    pub name: String,
+    pub phone: Option<String>,
+    pub cnic: Option<String>,
+    pub address: Option<String>,
+    pub area: Option<String>,
+    pub assigned_agent_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BillInput {
+    pub customer_id: Option<Uuid>,
+    pub lines: Vec<BillLine>,
+    pub discount: i64,
+    pub paid_now: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstallmentInput {
+    pub customer_id: Uuid,
+    pub cash_price: i64,
+    pub markup: MarkupData,
+    pub advance: i64,
+    pub installments: u32,
+    pub frequency: Frequency,
+    pub first_due: Date,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncReport {
+    pub pushed: usize,
+    pub rejected: usize,
+    pub pulled: usize,
+    pub cursor: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Status {
+    pub logged_in: bool,
+    pub pending: i64,
+    pub rejected: usize,
+    pub cursor: i64,
+}
+
+pub struct Client {
+    store: Mutex<Store>,
+    api: Api,
+}
+
+impl Client {
+    /// `db_path: None` keeps data in memory (tests).
+    pub fn open(db_path: Option<&Path>, base_url: &str) -> ClientResult<Self> {
+        let store = match db_path {
+            Some(path) => Store::open(path)?,
+            None => Store::open_in_memory()?,
+        };
+        Ok(Self {
+            store: Mutex::new(store),
+            api: Api::new(base_url)?,
+        })
+    }
+
+    fn store(&self) -> ClientResult<MutexGuard<'_, Store>> {
+        self.store
+            .lock()
+            .map_err(|_| ClientError::Corrupt("local store lock poisoned".into()))
+    }
+
+    // ------------------------------------------------------------ session
+
+    pub async fn login(
+        &self,
+        shop_code: &str,
+        phone: &str,
+        password: &str,
+        device_name: &str,
+    ) -> ClientResult<Session> {
+        let device_id = self.store()?.device_id()?;
+        let session = self
+            .api
+            .login(shop_code, phone, password, device_id, device_name)
+            .await?;
+        self.store()?.set_bill_prefix(&session.device.bill_prefix)?;
+        Ok(session)
+    }
+
+    pub async fn logout(&self) -> ClientResult<()> {
+        self.api.logout().await
+    }
+
+    pub fn session(&self) -> Option<Session> {
+        self.api.session()
+    }
+
+    // ------------------------------------------------------------ reads
+
+    pub fn search_customers(&self, query: &str, limit: u32) -> ClientResult<Vec<CustomerRow>> {
+        self.store()?.search_customers(query, limit.clamp(1, 500))
+    }
+
+    pub fn customer(&self, id: Uuid) -> ClientResult<Option<CustomerRow>> {
+        self.store()?.customer(id)
+    }
+
+    pub fn statement(&self, customer: Uuid) -> ClientResult<Vec<StatementLine>> {
+        self.store()?.statement(customer)
+    }
+
+    pub fn status(&self) -> ClientResult<Status> {
+        let store = self.store()?;
+        Ok(Status {
+            logged_in: self.api.session().is_some(),
+            pending: store.pending_count()?,
+            rejected: store.rejected()?.len(),
+            cursor: store.cursor()?,
+        })
+    }
+
+    pub fn rejected(&self) -> ClientResult<Vec<RejectedItem>> {
+        self.store()?.rejected()
+    }
+
+    // ------------------------------------------------------------ writes (offline)
+
+    fn record(&self, mutation: Mutation) -> ClientResult<()> {
+        let item = PushItem {
+            idempotency_key: Uuid::now_v7(),
+            occurred_at: OffsetDateTime::now_utc(),
+            mutation,
+        };
+        self.store()?.record(&item)
+    }
+
+    pub fn save_customer(&self, input: CustomerInput) -> ClientResult<Uuid> {
+        let name = input.name.trim();
+        if name.is_empty() || name.chars().count() > 200 {
+            return Err(ClientError::Invalid("customer name is required".into()));
+        }
+        let id = input.id.unwrap_or_else(Uuid::now_v7);
+        let clean = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        self.record(Mutation::CustomerUpsert(CustomerData {
+            id,
+            name: name.to_owned(),
+            phone: clean(input.phone),
+            cnic: clean(input.cnic),
+            address: clean(input.address),
+            area: clean(input.area),
+            assigned_agent_id: input.assigned_agent_id,
+        }))?;
+        Ok(id)
+    }
+
+    pub fn record_payment(&self, customer_id: Uuid, amount: i64) -> ClientResult<Uuid> {
+        let payment_id = Uuid::now_v7();
+        self.record(Mutation::Payment(PaymentData {
+            payment_id,
+            customer_id,
+            amount,
+        }))?;
+        Ok(payment_id)
+    }
+
+    /// Returns the bill id and its printed number.
+    pub fn create_bill(&self, input: BillInput) -> ClientResult<(Uuid, String)> {
+        let bill_id = Uuid::now_v7();
+        let mut data = BillData {
+            bill_id,
+            number: String::new(),
+            customer_id: input.customer_id,
+            lines: input.lines,
+            discount: input.discount,
+            paid_now: input.paid_now,
+        };
+        // Validate before consuming a bill number.
+        Mutation::Bill(data.clone()).receivable_delta()?;
+        let sale = data.to_sale()?;
+        npi_core::posting::sale(bill_id, &sale)?;
+        data.number = self.store()?.next_bill_number()?;
+        let number = data.number.clone();
+        self.record(Mutation::Bill(data))?;
+        Ok((bill_id, number))
+    }
+
+    pub fn create_installment_sale(&self, input: InstallmentInput) -> ClientResult<Uuid> {
+        let plan_id = Uuid::now_v7();
+        let data = InstallmentSaleData {
+            plan_id,
+            sale_entry_id: Uuid::now_v7(),
+            customer_id: input.customer_id,
+            cash_price: input.cash_price,
+            markup: input.markup,
+            advance: input.advance,
+            installments: input.installments,
+            frequency: input.frequency,
+            first_due: input.first_due,
+        };
+        let terms_check = Mutation::InstallmentSale(data.clone());
+        let financed = terms_check.receivable_delta()?;
+        npi_core::schedule::generate(
+            financed,
+            input.installments,
+            input.frequency,
+            input.first_due,
+        )?;
+        self.record(terms_check)?;
+        Ok(plan_id)
+    }
+
+    pub fn record_installment_payment(&self, plan_id: Uuid, amount: i64) -> ClientResult<Uuid> {
+        let payment_id = Uuid::now_v7();
+        self.record(Mutation::InstallmentPayment(InstallmentPaymentData {
+            plan_id,
+            payment_id,
+            amount,
+        }))?;
+        Ok(payment_id)
+    }
+
+    // ------------------------------------------------------------ sync
+
+    /// Push everything queued, then pull until up to date. Safe to call at
+    /// any time; an interrupted sync resumes where it stopped.
+    pub async fn sync(&self) -> ClientResult<SyncReport> {
+        let mut report = SyncReport::default();
+        loop {
+            let batch = self.store()?.pending(MAX_PUSH)?;
+            if batch.is_empty() {
+                break;
+            }
+            let response = self.api.push(&batch).await?;
+            report.pushed += batch.len();
+            report.rejected += response
+                .results
+                .iter()
+                .filter(|r| r.status == npi_core::sync::ItemStatus::Rejected)
+                .count();
+            let before = self.store()?.pending_count()?;
+            self.store()?
+                .apply_push_results(&batch, &response.results)?;
+            if self.store()?.pending_count()? >= before {
+                return Err(ClientError::Invalid(
+                    "server did not acknowledge pushed changes".into(),
+                ));
+            }
+        }
+        loop {
+            let since = self.store()?.cursor()?;
+            let page = self.api.pull(since).await?;
+            report.pulled += page.changes.len();
+            self.store()?.apply_changes(&page.changes)?;
+            if !page.has_more {
+                break;
+            }
+        }
+        report.cursor = self.store()?.cursor()?;
+        Ok(report)
+    }
+}
