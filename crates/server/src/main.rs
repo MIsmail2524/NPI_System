@@ -19,7 +19,7 @@ async fn main() -> Result<()> {
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "npi-server listening");
-    axum::serve(listener, app(AppState { db }))
+    axum::serve(listener, app(AppState::new(db)))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())

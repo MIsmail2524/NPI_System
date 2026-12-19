@@ -1,20 +1,47 @@
 # Sync protocol and conflict rules
 
-Status: skeleton (Phase 0). Filled in during Phase 2. Decision record: `docs/decisions/ADR-0002-sync-strategy.md`.
+Decision record: `docs/decisions/ADR-0002-sync-strategy.md`. Implementation: `crates/server/src/sync.rs`. Tests: `crates/server/tests/sync_api.rs`.
 
-## Protocol
-- `POST /v1/sync/push`: batch of client mutations `{ idempotency_key, entity, op, payload, client_time, device_id }`.
-- `GET /v1/sync/pull?since=<change_seq>`: ordered changes after the cursor.
-- `WS /v1/stream`: server sends `{ "latest_seq": N }` hints only.
+## Authentication
+All sync endpoints need `Authorization: Bearer <access token>` (see `docs/research/02-auth-and-sync.md`). The shop (tenant), user, role and device come from the token, never from the request body.
 
-## Conflict rules (to be tested in Phase 2)
-| Data | Rule |
-|---|---|
-| Ledger entries, payments, bills, orders, stock movements | Insert-only. No conflicts; corrections are reversals |
-| Customer / product master data | Field-level last-writer-wins by server receive time; history in audit log |
-| Credit limit, price, discount over limit | Server authority; offline edits become approval requests |
-| Negative stock after sync | Accepted, flagged for review |
+## Push — `POST /v1/sync/push`
+```json
+{ "mutations": [
+  { "idempotency_key": "<uuid v7>", "occurred_at": "2027-01-15T10:00:00Z",
+    "mutation": { "type": "payment", "data": { "payment_id": "<uuid>", "customer_id": "<uuid>", "amount": 150000 } } }
+] }
+```
+- At most 500 mutations per request. Amounts are paisa (integers).
+- Each mutation runs in its own savepoint, with deferred database checks forced at its end. One bad mutation never blocks the others.
+- Response: one result per mutation, in order: `applied` (with `seq`), `duplicate` (key seen before; the original `seq`) or `rejected` (with `reason`). Clients drop `applied`/`duplicate` items from their outbox. They keep `rejected` items for the user to review, never silently.
 
-## Invariants (property-tested)
-- Replaying any push batch any number of times yields the same server state.
-- After all devices sync, every device's balances equal the server's.
+| `type` | Roles | Effect |
+|---|---|---|
+| `customer_upsert` | owner, manager, cashier | Create or update profile fields (not the credit limit) |
+| `payment` | all | Ledger payment. Agents' money goes to their own cash-in-hand account, staff's to the shop cash |
+| `installment_sale` | owner, manager, cashier | Sale entry + plan + dues (shared core rules) |
+| `installment_payment` | all | Payment linked to a plan |
+
+## Pull — `GET /v1/sync/pull?since=<seq>&limit=<n>`
+Returns changes with `seq > since` in order (max 1,000), plus `latest_seq` and `has_more`. Clients store the last applied `seq` and repeat while `has_more`.
+
+## Real-time — `GET /v1/stream` (WebSocket)
+Server sends `{"latest_seq": N}` when the shop has new changes. The client then pulls. Hints may be dropped (slow client, reconnect), so clients also pull on reconnect and on a timer. Current implementation: in-process broadcast, which assumes **one API instance**. Use Postgres LISTEN/NOTIFY or Redis before scaling out.
+
+## Conflict rules
+| Data | Rule | Tested by |
+|---|---|---|
+| Ledger entries, payments, sales, plans, dues | Insert-only; idempotency key + entry id; corrections are reversals | `replayed_push_applies_once`, `chaotic_delivery_still_balances_exactly` |
+| Customer profile | Last write wins, in server receive order; history in `changes` | `pushed_changes_reach_other_devices_in_order` |
+| Credit limit, prices, discounts over limit | Not syncable; server-side endpoints with approval (Phase 3) | — |
+| Another shop's records | Invisible; writes rejected by row-level security | `shops_never_see_or_touch_each_others_data` |
+
+## Invariants
+- Replaying any push any number of times gives the same server state.
+- `seq` is gap-free and strictly increasing per shop (`tenant_counters` row lock).
+- Ledger balance cache always equals the sum of postings (`balance_mismatches() == 0`).
+
+## Known limits (next phases)
+- Agents currently pull the whole shop's change log. Before the recovery app ships (Phase 4), filter to the agent's assigned customers.
+- WebSocket connections are not closed when the access token expires; clients reconnect with a fresh token on refresh.
