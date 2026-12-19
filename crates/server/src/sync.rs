@@ -88,14 +88,40 @@ async fn record_stock(
     occurred_at: OffsetDateTime,
     reason: Option<&str>,
 ) -> Result<(), ItemError> {
+    record_stock_with(conn, auth, mutation, kind, occurred_at, reason, None, None).await
+}
+
+/// Name of the person acting (staff name, or "customer" for the customer app).
+async fn actor_name(conn: &mut PgConnection, auth: &AuthUser) -> sqlx::Result<String> {
+    if auth.role == Role::Customer {
+        return Ok("customer app".into());
+    }
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
+        .bind(auth.user_id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(name.unwrap_or_else(|| "staff".into()))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn record_stock_with(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    mutation: &Mutation,
+    kind: &str,
+    occurred_at: OffsetDateTime,
+    reason: Option<&str>,
+    party: Option<&str>,
+    reference: Option<&str>,
+) -> Result<(), ItemError> {
     let effects = mutation
         .stock_effects()
         .map_err(|e| reject(e.to_string()))?;
     for (product, quantity) in effects {
         sqlx::query(
             "INSERT INTO stock_movements (tenant_id, product_id, quantity, kind, source_id, reason,
-                                          occurred_at, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                                          occurred_at, created_by, party, reference)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         )
         .bind(auth.tenant_id)
         .bind(product)
@@ -105,7 +131,47 @@ async fn record_stock(
         .bind(reason)
         .bind(occurred_at)
         .bind(auth.user_id)
+        .bind(party)
+        .bind(reference)
         .execute(&mut *conn)
+        .await?;
+        if quantity < 0 {
+            low_stock_alert(conn, auth, product, quantity, mutation.record_id()).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Tell the shop's `low_stock` recipients when stock going out takes a
+/// product down to its reorder level (only on the crossing, not every sale).
+async fn low_stock_alert(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    product: Uuid,
+    quantity: i64,
+    source: Uuid,
+) -> sqlx::Result<()> {
+    let row: Option<(String, i64, i64, String)> = sqlx::query_as(
+        "SELECT p.name, coalesce(b.quantity, 0), p.reorder_level, p.base_unit
+           FROM products p LEFT JOIN stock_balances b ON b.product_id = p.id
+          WHERE p.id = $1",
+    )
+    .bind(product)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((name, stock, level, unit)) = row else {
+        return Ok(());
+    };
+    let before = stock.saturating_sub(quantity);
+    if level > 0 && stock <= level && before > level {
+        crate::notify::enqueue_for_event(
+            conn,
+            auth.tenant_id,
+            Uuid::new_v5(&product, source.as_bytes()),
+            "low_stock",
+            "low_stock",
+            &[name, format!("{stock} {unit}"), format!("{level} {unit}")],
+        )
         .await?;
     }
     Ok(())
@@ -215,8 +281,10 @@ async fn apply(
             require(auth, STAFF)?;
             sqlx::query(
                 "INSERT INTO customers (id, tenant_id, name, phone, cnic, address, area, assigned_agent_id,
-                                        code, phone2, city, allow_credit)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, coalesce($12, true))
+                                        code, phone2, city, allow_credit, recovery_frequency,
+                                        recovery_amount, recovery_anchor, marketing_opt_in)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, coalesce($12, true),
+                         $13, $14, $15, coalesce($16, false))
                  ON CONFLICT (id) DO UPDATE SET
                      name = EXCLUDED.name, phone = EXCLUDED.phone, cnic = EXCLUDED.cnic,
                      address = EXCLUDED.address, area = EXCLUDED.area,
@@ -226,6 +294,12 @@ async fn apply(
                      phone2 = coalesce($10, customers.phone2),
                      city = coalesce($11, customers.city),
                      allow_credit = coalesce($12, customers.allow_credit),
+                     recovery_frequency = CASE WHEN $13::text IS NULL AND $14::bigint IS NULL
+                                               THEN customers.recovery_frequency ELSE $13 END,
+                     recovery_amount = CASE WHEN $13::text IS NULL AND $14::bigint IS NULL
+                                            THEN customers.recovery_amount ELSE $14 END,
+                     recovery_anchor = coalesce($15, customers.recovery_anchor),
+                     marketing_opt_in = coalesce($16, customers.marketing_opt_in),
                      updated_at = now()",
             )
             .bind(c.id)
@@ -240,6 +314,10 @@ async fn apply(
             .bind(c.phone2.as_deref().and_then(clean_phone))
             .bind(c.city.as_deref().map(str::trim).filter(|v| !v.is_empty()))
             .bind(c.allow_credit)
+            .bind(c.recovery_frequency.map(crate::installments::frequency_name))
+            .bind(c.recovery_amount)
+            .bind(c.recovery_anchor)
+            .bind(c.marketing_opt_in)
             .execute(&mut *conn)
             .await?;
             Ok(Applied {
@@ -265,6 +343,7 @@ async fn apply(
                 p.payment_id,
                 p.customer_id,
                 Paisa::new(p.amount),
+                p.method,
             )
             .await?;
             Ok(Applied {
@@ -319,7 +398,15 @@ async fn apply(
                 &meta,
             )
             .await?;
-            payment_messages(conn, auth, p.payment_id, customer, Paisa::new(p.amount)).await?;
+            payment_messages(
+                conn,
+                auth,
+                p.payment_id,
+                customer,
+                Paisa::new(p.amount),
+                p.method,
+            )
+            .await?;
             Ok(Applied {
                 entity: "journal_entry",
                 entity_id: p.payment_id,
@@ -391,13 +478,14 @@ async fn apply(
             p.validate().map_err(|e| reject(e.to_string()))?;
             sqlx::query(
                 "INSERT INTO products (id, tenant_id, name, sku, category, base_unit, retail_price,
-                                       wholesale_price, cost_price, active)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                                       wholesale_price, cost_price, active, reorder_level)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, 0))
                  ON CONFLICT (id) DO UPDATE SET
                      name = EXCLUDED.name, sku = EXCLUDED.sku, category = EXCLUDED.category,
                      base_unit = EXCLUDED.base_unit, retail_price = EXCLUDED.retail_price,
                      wholesale_price = EXCLUDED.wholesale_price, cost_price = EXCLUDED.cost_price,
-                     active = EXCLUDED.active, updated_at = now()",
+                     active = EXCLUDED.active,
+                     reorder_level = coalesce($11, products.reorder_level), updated_at = now()",
             )
             .bind(p.id)
             .bind(auth.tenant_id)
@@ -414,6 +502,7 @@ async fn apply(
             .bind(p.wholesale_price)
             .bind(p.cost_price)
             .bind(p.active)
+            .bind(p.reorder_level)
             .execute(&mut *conn)
             .await?;
             sqlx::query("DELETE FROM product_barcodes WHERE product_id = $1")
@@ -580,6 +669,41 @@ async fn apply(
             Ok(Applied {
                 entity: "journal_entry",
                 entity_id: o.entry_id,
+                op: "insert",
+                customer_id: None,
+            })
+        }
+        Mutation::StockMove(mv) => {
+            require(auth, STAFF)?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let kind = match mv.direction {
+                StockDirection::In => "stock_in",
+                StockDirection::Out => "stock_out",
+            };
+            let clean = |v: &Option<String>| {
+                v.as_deref()
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_owned)
+            };
+            let (party, reference, note) =
+                (clean(&mv.party), clean(&mv.reference), clean(&mv.note));
+            record_stock_with(
+                conn,
+                auth,
+                &item.mutation,
+                kind,
+                item.occurred_at,
+                note.as_deref(),
+                party.as_deref(),
+                reference.as_deref(),
+            )
+            .await?;
+            Ok(Applied {
+                entity: "stock_move",
+                entity_id: mv.move_id,
                 op: "insert",
                 customer_id: None,
             })
@@ -789,6 +913,21 @@ async fn apply(
             .bind(auth.device_id)
             .execute(&mut *conn)
             .await?;
+            let closed_by = actor_name(conn, auth).await?;
+            crate::notify::enqueue_for_event(
+                conn,
+                auth.tenant_id,
+                d.close_id,
+                "day_closed",
+                "day_closed",
+                &[
+                    d.business_date.to_string(),
+                    counted.to_string(),
+                    variance.to_string(),
+                    closed_by,
+                ],
+            )
+            .await?;
             Ok(Applied {
                 entity: "day_close",
                 entity_id: d.close_id,
@@ -817,6 +956,7 @@ async fn payment_messages(
     payment_id: Uuid,
     customer_id: Uuid,
     amount: Paisa,
+    method: PaymentMethod,
 ) -> Result<(), ItemError> {
     let (name, phone): (String, Option<String>) =
         sqlx::query_as("SELECT name, phone FROM customers WHERE id = $1")
@@ -824,7 +964,7 @@ async fn payment_messages(
             .fetch_one(&mut *conn)
             .await?;
     let balance = account_balance(conn, auth, Account::CustomerReceivable(customer_id)).await?;
-    let params = [name, amount.to_string(), balance.to_string()];
+    let receipt = [name.clone(), amount.to_string(), balance.to_string()];
     if let Some(phone) = phone {
         crate::notify::enqueue(
             conn,
@@ -833,17 +973,29 @@ async fn payment_messages(
             "payment_received",
             &phone,
             "payment_receipt",
-            &params,
+            &receipt,
         )
         .await?;
     }
+    // The shop's numbers also learn who collected it and how.
+    let collector = actor_name(conn, auth).await?;
+    let how = match method {
+        PaymentMethod::Cash => "cash",
+        PaymentMethod::Bank => "bank",
+    };
     crate::notify::enqueue_for_event(
         conn,
         auth.tenant_id,
         payment_id,
         "payment_received",
-        "payment_receipt",
-        &params,
+        "payment_collected",
+        &[
+            name,
+            amount.to_string(),
+            balance.to_string(),
+            collector,
+            how.to_owned(),
+        ],
     )
     .await?;
     Ok(())
@@ -899,13 +1051,18 @@ async fn place_order(
         .bind(o.customer_id)
         .fetch_one(&mut *conn)
         .await?;
+    // "Ali (agent)" or "customer app": the shop sees who took the order.
+    let placed_by = match auth.role {
+        Role::Customer => "customer app".to_owned(),
+        _ => format!("{} ({channel})", actor_name(conn, auth).await?),
+    };
     crate::notify::enqueue_for_event(
         conn,
         auth.tenant_id,
         o.order_id,
         "order_placed",
         "order_placed",
-        &[number.to_string(), name, o.summary(900), channel.to_owned()],
+        &[number.to_string(), name, o.summary(900), placed_by],
     )
     .await?;
     Ok(number)

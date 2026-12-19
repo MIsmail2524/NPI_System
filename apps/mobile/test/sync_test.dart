@@ -101,6 +101,25 @@ class FakeServer {
         200,
       );
     }
+    if (path == '/v1/recovery/today') {
+      return http.Response(
+        jsonEncode([
+          {
+            'customer_id': customerId,
+            'name': 'Ali Raza',
+            'phone': null,
+            'area': 'Saddar',
+            'agent_id': null,
+            'balance': 500000,
+            'reason': 'schedule',
+            'amount_due': 100000,
+            'due_date': '2027-01-22',
+            'days_late': 2,
+          },
+        ]),
+        200,
+      );
+    }
     if (path == '/v1/reports/promises') {
       return http.Response(
         jsonEncode([
@@ -263,6 +282,13 @@ void main() {
     final (app, _) = await setup();
     final list = await app.promises();
     expect(list.single['status'], 'upcoming');
+  });
+
+  test("today's recovery list comes from the server", () async {
+    final (app, _) = await setup();
+    final list = await app.today();
+    expect(list.single['reason'], 'schedule');
+    expect(list.single['amount_due'], 100000);
   });
 
   test('microdegree conversion rejects impossible positions', () {

@@ -10,6 +10,7 @@ pub mod error;
 pub mod installments;
 pub mod ledger;
 pub mod notify;
+pub mod recovery;
 pub mod routes;
 pub mod sync;
 
@@ -100,6 +101,24 @@ pub fn app(state: AppState) -> Router {
         .route("/reports/day", get(routes::reports::day))
         .route("/reports/promises", get(routes::reports::promises))
         .route("/reports/dashboard", get(routes::reports::dashboard))
+        .route("/reports/insights", get(routes::growth::insights))
+        .route("/stock/movements", get(routes::growth::stock_movements))
+        .route("/recovery/today", get(routes::growth::recovery_today))
+        .route("/recovery/summary", get(routes::growth::recovery_summary))
+        .route(
+            "/customers/{id}/recovery",
+            get(routes::growth::get_recovery_plan).put(routes::growth::set_recovery_plan),
+        )
+        .route(
+            "/campaigns",
+            get(routes::growth::campaigns).post(routes::growth::create_campaign),
+        )
+        .route("/reminders/run", post(routes::growth::run_reminders))
+        .route(
+            "/tasks",
+            get(routes::growth::tasks).post(routes::growth::create_task),
+        )
+        .route("/tasks/{id}/done", post(routes::growth::finish_task))
         .route(
             "/notification-recipients",
             get(routes::notifications::recipients).put(routes::notifications::set_recipients),

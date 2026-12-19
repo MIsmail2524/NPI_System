@@ -4,6 +4,10 @@ import { api, Rejected, Session, Status } from "./api";
 import { BillForm } from "./BillForm";
 import { Customers } from "./Customers";
 import { InstallmentForm } from "./InstallmentForm";
+import { Insights } from "./Insights";
+import { Marketing } from "./Marketing";
+import { Recovery } from "./Recovery";
+import { Stock } from "./Stock";
 import { Login } from "./Login";
 import { Messages } from "./Messages";
 import { Orders } from "./Orders";
@@ -21,6 +25,10 @@ type Tab =
   | "installment"
   | "products"
   | "purchases"
+  | "stock"
+  | "recovery"
+  | "insights"
+  | "marketing"
   | "orders"
   | "operations"
   | "reports"
@@ -33,6 +41,10 @@ const TABS: { id: Tab; label: string; key: string }[] = [
   { id: "installment", label: "Installment sale", key: "3" },
   { id: "products", label: "Products", key: "4" },
   { id: "purchases", label: "Purchases", key: "5" },
+  { id: "stock", label: "Stock in/out", key: "s" },
+  { id: "recovery", label: "Recovery", key: "r" },
+  { id: "insights", label: "Insights", key: "i" },
+  { id: "marketing", label: "Reminders & marketing", key: "m" },
   { id: "orders", label: "Orders", key: "6" },
   { id: "operations", label: "Cash & returns", key: "7" },
   { id: "reports", label: "Reports", key: "8" },
@@ -150,6 +162,10 @@ function App() {
         {tab === "purchases" && <Purchases onChanged={refresh} />}
         {tab === "staff" && <Staff />}
         {tab === "messages" && <Messages />}
+        {tab === "stock" && <Stock refreshKey={refreshKey} onChanged={refresh} />}
+        {tab === "recovery" && <Recovery refreshKey={refreshKey} />}
+        {tab === "insights" && <Insights refreshKey={refreshKey} />}
+        {tab === "marketing" && <Marketing refreshKey={refreshKey} />}
       </main>
     </div>
   );

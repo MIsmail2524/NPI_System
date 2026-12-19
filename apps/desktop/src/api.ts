@@ -31,6 +31,10 @@ export type CustomerInput = {
   phone2?: string | null;
   city?: string | null;
   allow_credit?: boolean | null;
+  recovery_frequency?: Frequency | null;
+  recovery_amount?: number | null;
+  recovery_anchor?: string | null;
+  marketing_opt_in?: boolean | null;
 };
 export type BillLine = {
   product_id: string | null;
@@ -66,7 +70,7 @@ export type Product = {
   active: boolean;
   stock: number;
 };
-export type ProductInput = Omit<Product, "stock"> & { barcodes: string[] };
+export type ProductInput = Omit<Product, "stock"> & { barcodes: string[]; reorder_level?: number | null };
 export type Supplier = { id: string; name: string; phone: string | null; code: string | null };
 export type PurchaseInput = {
   purchase_id: string;
@@ -136,6 +140,8 @@ export type Settings = {
   receipt_header: string;
   receipt_footer: string;
   receipt_width: number;
+  payment_reminders: boolean;
+  reminder_hour: number;
 };
 export type Rejected = { idempotency_key: string; kind: string; reason: string };
 
@@ -184,6 +190,7 @@ export const api = {
   searchProducts: (query: string) => invoke<Product[]>("search_products", { query }),
   productByCode: (code: string) => invoke<Product | null>("product_by_code", { code }),
   saveProduct: (product: ProductInput) => invoke<string>("save_product", { product }),
+  moveStock: (stockMove: StockMoveInput) => invoke<string>("move_stock", { stockMove }),
   adjustStock: (productId: string, quantity: number, reason: string, note: string | null) =>
     invoke<string>("adjust_stock", { productId, quantity, reason, note }),
   suppliers: () => invoke<Supplier[]>("suppliers"),
@@ -225,4 +232,91 @@ export type MessageLog = {
   attempts: number;
   last_error: string | null;
   created_at: string;
+};
+
+export type StockMoveInput = {
+  move_id: string;
+  direction: "in" | "out";
+  lines: { product_id: string; quantity: number; unit_factor: number }[];
+  party: string | null;
+  reference: string | null;
+  note: string | null;
+};
+export type StockLine = {
+  id: number;
+  product_id: string;
+  product_name: string;
+  quantity: number;
+  kind: string;
+  party: string | null;
+  reference: string | null;
+  reason: string | null;
+  source_id: string;
+  occurred_at: string;
+  user_name: string | null;
+  balance_after: number;
+};
+export type DueItem = {
+  customer_id: string;
+  name: string;
+  phone: string | null;
+  area: string | null;
+  agent_id: string | null;
+  balance: number;
+  reason: "schedule" | "installment" | "promise";
+  amount_due: number;
+  due_date: string;
+  days_late: number;
+};
+export type RecoverySummary = {
+  from: string;
+  to: string;
+  collected: number;
+  by_person: { user_id: string; name: string; role: string; collected: number; payments: number; visits: number; promises: number }[];
+  by_day: { date: string; collected: number }[];
+};
+export type RecoveryPlan = {
+  frequency: Frequency | null;
+  amount: number | null;
+  anchor: string | null;
+  marketing_opt_in: boolean;
+};
+export type ProductSales = { product_id: string; name: string; category: string | null; quantity: number; amount: number; stock: number };
+export type CustomerFigure = { customer_id: string; name: string; phone: string | null; area: string | null; value: number; balance: number };
+export type Insights = {
+  days: number;
+  top_products: ProductSales[];
+  not_selling: ProductSales[];
+  low_stock: { product_id: string; name: string; stock: number; reorder_level: number }[];
+  stock_value: number;
+  top_customers: CustomerFigure[];
+  top_debtors: CustomerFigure[];
+  inactive_customers: CustomerFigure[];
+  new_customers: number;
+  sales_by_day: { date: string; bills: number; amount: number }[];
+};
+export type Audience =
+  | { kind: "all" }
+  | { kind: "area"; area: string }
+  | { kind: "inactive"; days: number }
+  | { kind: "category"; category: string };
+export type Campaign = {
+  id: string;
+  name: string;
+  template: string;
+  audience: Audience;
+  queued: number;
+  sent: number;
+  failed: number;
+  created_at: string;
+};
+export type Task = {
+  id: string;
+  title: string;
+  due_date: string;
+  customer_id: string | null;
+  customer_name: string | null;
+  assigned_to: string | null;
+  assigned_name: string | null;
+  done: boolean;
 };

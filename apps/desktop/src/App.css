@@ -121,6 +121,11 @@ label.check input { width: auto; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .tile { border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .tile strong { font-size: 20px; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+.hint { color: var(--muted); margin-top: 0; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 120px; margin-top: 16px; }
+.bars > div { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.bars span { display: block; width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; }
 .receipt-preview { background: var(--surface); border: 1px dashed var(--border); padding: 12px; width: fit-content; font-size: 13px; }
 
 @media print {

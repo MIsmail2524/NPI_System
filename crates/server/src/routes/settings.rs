@@ -16,6 +16,10 @@ pub struct Settings {
     pub receipt_footer: String,
     /// Characters per line: 32 (58 mm), 42 or 48 (80 mm).
     pub receipt_width: i32,
+    /// WhatsApp payment reminders to customers on their due dates.
+    pub payment_reminders: bool,
+    /// Shop-local hour after which the day's reminders go out.
+    pub reminder_hour: i32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -24,6 +28,11 @@ pub struct SettingsUpdate {
     pub receipt_header: String,
     pub receipt_footer: String,
     pub receipt_width: i32,
+    /// Left out by older clients: the stored value is kept.
+    #[serde(default)]
+    pub payment_reminders: Option<bool>,
+    #[serde(default)]
+    pub reminder_hour: Option<i32>,
 }
 
 /// `GET /v1/settings`
@@ -35,7 +44,9 @@ pub async fn get(State(state): State<AppState>, auth: AuthUser) -> ApiResult<Jso
                 coalesce(s.cashier_discount_bps, 200) AS cashier_discount_bps,
                 coalesce(s.receipt_header, '') AS receipt_header,
                 coalesce(s.receipt_footer, 'Thank you!') AS receipt_footer,
-                coalesce(s.receipt_width, 48) AS receipt_width
+                coalesce(s.receipt_width, 48) AS receipt_width,
+                coalesce(s.payment_reminders, false) AS payment_reminders,
+                coalesce(s.reminder_hour, 10) AS reminder_hour
            FROM tenants t LEFT JOIN tenant_settings s ON s.tenant_id = t.id
           WHERE t.id = $1",
     )
@@ -57,18 +68,22 @@ pub async fn put(
         || ![32, 42, 48].contains(&update.receipt_width)
         || update.receipt_header.chars().count() > 500
         || update.receipt_footer.chars().count() > 500
+        || update.reminder_hour.is_some_and(|h| !(0..=23).contains(&h))
     {
         return Err(ApiError::BadRequest("invalid settings".into()));
     }
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
     sqlx::query(
-        "INSERT INTO tenant_settings (tenant_id, cashier_discount_bps, receipt_header, receipt_footer, receipt_width)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO tenant_settings (tenant_id, cashier_discount_bps, receipt_header, receipt_footer,
+                                      receipt_width, payment_reminders, reminder_hour)
+         VALUES ($1, $2, $3, $4, $5, coalesce($6, false), coalesce($7, 10))
          ON CONFLICT (tenant_id) DO UPDATE SET
              cashier_discount_bps = EXCLUDED.cashier_discount_bps,
              receipt_header = EXCLUDED.receipt_header,
              receipt_footer = EXCLUDED.receipt_footer,
              receipt_width = EXCLUDED.receipt_width,
+             payment_reminders = coalesce($6, tenant_settings.payment_reminders),
+             reminder_hour = coalesce($7, tenant_settings.reminder_hour),
              updated_at = now()",
     )
     .bind(auth.tenant_id)
@@ -76,6 +91,8 @@ pub async fn put(
     .bind(&update.receipt_header)
     .bind(&update.receipt_footer)
     .bind(update.receipt_width)
+    .bind(update.payment_reminders)
+    .bind(update.reminder_hour)
     .execute(&mut *tx)
     .await?;
     audit(

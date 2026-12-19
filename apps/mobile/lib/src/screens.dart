@@ -179,6 +179,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
               ),
             ),
           IconButton(
+            tooltip: 'Today',
+            icon: const Icon(Icons.today),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TodayScreen(recovery: widget.recovery),
+              ),
+            ),
+          ),
+          IconButton(
             tooltip: 'Promises',
             icon: const Icon(Icons.event_note),
             onPressed: () => Navigator.of(context).push(
@@ -423,6 +432,100 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         ),
                       ],
                     ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+const _reasons = {
+  'schedule': 'Credit schedule',
+  'installment': 'Installment',
+  'promise': 'Promised today',
+};
+
+/// Today's collection list for the agent's route.
+class TodayScreen extends StatefulWidget {
+  const TodayScreen({super.key, required this.recovery});
+  final Recovery recovery;
+
+  @override
+  State<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<TodayScreen> {
+  List<Map<String, Object?>>? _rows;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    widget.recovery.today().then(
+      (rows) => setState(() {
+        _rows = rows;
+        _error = null;
+      }),
+      onError: (Object e) => setState(() => _error = _friendly(e)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    final total =
+        rows?.fold<int>(0, (s, r) => s + (r['amount_due'] as int)) ?? 0;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Today')),
+      body: _error != null
+          ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!))
+          : rows == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              children: [
+                ListTile(
+                  title: Text('${rows.length} to visit'),
+                  trailing: Text(formatPaisa(total)),
+                ),
+                for (final r in rows)
+                  ListTile(
+                    title: Text(r['name'] as String),
+                    subtitle: Text(
+                      [
+                        _reasons[r['reason']] ?? '${r['reason']}',
+                        if (r['area'] != null) r['area'] as String,
+                        if ((r['days_late'] as int) > 0)
+                          '${r['days_late']} days late',
+                      ].join(' · '),
+                    ),
+                    trailing: Text(
+                      formatPaisa(r['amount_due'] as int),
+                      style: TextStyle(
+                        color: (r['days_late'] as int) > 0
+                            ? Theme.of(context).colorScheme.error
+                            : null,
+                      ),
+                    ),
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CustomerScreen(
+                            recovery: widget.recovery,
+                            customerId: r['customer_id'] as String,
+                          ),
+                        ),
+                      );
+                      _load();
+                    },
+                  ),
+                if (rows.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('Nothing due today.'),
                   ),
               ],
             ),

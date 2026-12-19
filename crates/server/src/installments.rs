@@ -35,7 +35,7 @@ pub struct NewPlan {
     pub first_due: Date,
 }
 
-fn frequency_name(frequency: Frequency) -> &'static str {
+pub fn frequency_name(frequency: Frequency) -> &'static str {
     match frequency {
         Frequency::Daily => "daily",
         Frequency::Weekly => "weekly",

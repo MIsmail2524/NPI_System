@@ -5,6 +5,7 @@ const EVENTS: Record<string, string> = {
   order_placed: "New order",
   payment_received: "Payment received",
   day_closed: "Day closed",
+  low_stock: "Low stock",
 };
 
 /** WhatsApp number, who gets which message, and the message log. */

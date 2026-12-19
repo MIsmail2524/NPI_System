@@ -179,7 +179,12 @@ async fn agent_order_reaches_the_shop_on_whatsapp(db: PgPool) {
         .collect();
     assert_eq!(
         params,
-        ["1", "Ali Raza", "2 dz Door hinge, 1 box Screws", "agent"]
+        [
+            "1",
+            "Ali Raza",
+            "2 dz Door hinge, 1 box Screws",
+            "User agent (agent)"
+        ]
     );
 
     // The counter sees the order and can close it.
@@ -199,6 +204,13 @@ async fn agent_order_reaches_the_shop_on_whatsapp(db: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, open) = call(&app, Method::GET, "/v1/orders", Some(&owner), None).await;
     assert!(open.as_array().unwrap().is_empty());
+
+    // Fulfilling the order tells the customer it is ready.
+    run_once(&db, &sender, 50).await.unwrap();
+    let requests = meta.requests.lock().unwrap().clone();
+    let ready = requests.last().unwrap();
+    assert_eq!(ready.2["to"], "923007778889");
+    assert_eq!(ready.2["template"]["name"], "order_ready");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -224,9 +236,20 @@ async fn payments_send_a_receipt_to_the_customer_and_the_owner(db: PgPool) {
         .collect();
     to.sort_unstable();
     assert_eq!(to, ["923007778889", "923214445556"]);
-    let params = &requests[0].2["template"]["components"][0]["parameters"];
-    assert_eq!(params[1]["text"], "Rs 1,500.50");
-    assert_eq!(params[2]["text"], "-Rs 1,500.50"); // customer now has credit
+    for request in &requests {
+        let params = &request.2["template"]["components"][0]["parameters"];
+        assert_eq!(params[0]["text"], "Ali Raza");
+        assert_eq!(params[1]["text"], "Rs 1,500.50");
+        assert_eq!(params[2]["text"], "-Rs 1,500.50"); // customer now has credit
+        if request.2["to"] == "923214445556" {
+            // The shop's number also learns who collected it and how.
+            assert_eq!(request.2["template"]["name"], "payment_collected");
+            assert_eq!(params[3]["text"], "User agent");
+            assert_eq!(params[4]["text"], "cash");
+        } else {
+            assert_eq!(request.2["template"]["name"], "payment_receipt");
+        }
+    }
     // Nothing left to send.
     assert_eq!(
         run_once(&db, &sender, 50).await.unwrap(),

@@ -370,6 +370,7 @@ async fn catalog_barcodes_and_local_stock(db: PgPool) {
                 price: Some(16_000),
             }],
             active: true,
+            reorder_level: None,
         })
         .unwrap();
     let supplier = owner

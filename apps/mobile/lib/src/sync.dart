@@ -116,6 +116,13 @@ class Recovery {
   Future<Map<String, Object?>> dashboard() =>
       api.getMap('/v1/reports/dashboard');
 
+  /// Who to collect from today: credit schedules, installment dues and
+  /// promises (online only). Agents get their own customers.
+  Future<List<Map<String, Object?>>> today() async {
+    final list = await api.getList('/v1/recovery/today');
+    return list.map((p) => (p as Map).cast<String, Object?>()).toList();
+  }
+
   /// Promises from the shop's report (online only).
   Future<List<Map<String, Object?>>> promises() async {
     final list = await api.getList('/v1/reports/promises');

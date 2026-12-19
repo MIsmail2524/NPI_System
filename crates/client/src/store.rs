@@ -213,6 +213,7 @@ fn kind_of(mutation: &Mutation) -> &'static str {
         Mutation::SupplierPayment(_) => "supplier_payment",
         Mutation::StockAdjustment(_) => "stock_adjustment",
         Mutation::SupplierOpeningBalance(_) => "supplier_opening_balance",
+        Mutation::StockMove(_) => "stock_move",
     }
 }
 

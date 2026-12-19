@@ -1,6 +1,13 @@
 import { FormEvent, useEffect, useState } from "react";
-import { api, Customer, StatementLine } from "./api";
-import { formatPaisa, parseRupees } from "./money";
+import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
+import { formatPaisa, parseRupees, rupeeText } from "./money";
+
+const FREQUENCIES: [Frequency, string][] = [
+  ["daily", "Daily"],
+  ["weekly", "Weekly"],
+  ["fortnightly", "Every 15 days"],
+  ["monthly", "Monthly"],
+];
 
 const KIND_LABEL: Record<string, string> = {
   bill: "Bill",
@@ -88,13 +95,28 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
   const [phone2, setPhone2] = useState("");
   const [city, setCity] = useState("");
   const [allowCredit, setAllowCredit] = useState(true);
+  const [frequency, setFrequency] = useState<Frequency | "">("");
+  const [installment, setInstallment] = useState("");
+  const [optIn, setOptIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const amount = installment.trim() ? parseRupees(installment) : null;
+    if (installment.trim() && (amount === null || amount <= 0)) {
+      setError("Recovery amount must be like 500 or 500.50");
+      return;
+    }
     try {
       onSaved(
-        await api.saveCustomer({ name, phone, cnic, area, address, code, phone2, city, allow_credit: allowCredit }),
+        await api.saveCustomer({
+          name, phone, cnic, area, address, code, phone2, city,
+          allow_credit: allowCredit,
+          recovery_frequency: frequency || null,
+          recovery_amount: frequency ? amount : null,
+          recovery_anchor: frequency ? new Date().toISOString().slice(0, 10) : null,
+          marketing_opt_in: optIn,
+        }),
       );
     } catch (err) {
       setError(String(err));
@@ -127,6 +149,27 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
       <label className="check">
         <input type="checkbox" checked={allowCredit} onChange={(e) => setAllowCredit(e.target.checked)} /> Allow credit
         (udhaar)
+      </label>
+      <label>
+        Recovery
+        <select value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency | "")}>
+          <option value="">No fixed schedule</option>
+          {FREQUENCIES.map(([f, label]) => (
+            <option key={f} value={f}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {frequency && (
+        <label>
+          Amount each time (Rs, blank = full balance)
+          <input inputMode="decimal" value={installment} onChange={(e) => setInstallment(e.target.value)} />
+        </label>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} /> Agrees to marketing
+        messages on WhatsApp
       </label>
       <label>
         CNIC
@@ -202,6 +245,7 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
         <button type="submit">Receive</button>
       </form>
       {message && <p role="status">{message}</p>}
+      <RecoverySchedule id={id} />
       <table>
         <thead>
           <tr>
@@ -232,5 +276,85 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Collection schedule and marketing consent (owner/manager, online). */
+function RecoverySchedule({ id }: { id: string }) {
+  const [plan, setPlan] = useState<RecoveryPlan | null>(null);
+  const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMessage(null);
+    api
+      .online<RecoveryPlan>("GET", `/v1/customers/${id}/recovery`)
+      .then((p) => {
+        setPlan(p);
+        setAmount(rupeeText(p.amount));
+      })
+      .catch(() => setPlan(null));
+  }, [id]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!plan) return;
+    const paisa = amount.trim() ? parseRupees(amount) : null;
+    if (amount.trim() && (paisa === null || paisa <= 0)) return setMessage("Amount must be like 500 or 500.50");
+    try {
+      const saved = await api.online<RecoveryPlan>("PUT", `/v1/customers/${id}/recovery`, {
+        ...plan,
+        amount: plan.frequency ? paisa : null,
+        anchor: plan.frequency ? (plan.anchor ?? new Date().toISOString().slice(0, 10)) : null,
+      });
+      setPlan(saved);
+      setMessage("Schedule saved.");
+    } catch (err) {
+      setMessage(String(err));
+    }
+  }
+
+  if (!plan) return null;
+  return (
+    <form className="inline" onSubmit={save}>
+      <label>
+        Recovery
+        <select
+          value={plan.frequency ?? ""}
+          onChange={(e) => setPlan({ ...plan, frequency: (e.target.value || null) as Frequency | null })}
+        >
+          <option value="">No fixed schedule</option>
+          {FREQUENCIES.map(([f, label]) => (
+            <option key={f} value={f}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {plan.frequency && (
+        <>
+          <label>
+            Amount (Rs)
+            <input inputMode="decimal" placeholder="full balance" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          <label>
+            Starting
+            <input type="date" value={plan.anchor ?? ""} onChange={(e) => setPlan({ ...plan, anchor: e.target.value || null })} />
+          </label>
+        </>
+      )}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={plan.marketing_opt_in}
+          onChange={(e) => setPlan({ ...plan, marketing_opt_in: e.target.checked })}
+        />{" "}
+        Marketing messages
+      </label>
+      <button type="submit" className="secondary">
+        Save schedule
+      </button>
+      {message && <span role="status">{message}</span>}
+    </form>
   );
 }
