@@ -491,10 +491,9 @@ impl Store {
                     if let Some(item) = items
                         .iter()
                         .find(|i| i.idempotency_key == result.idempotency_key)
+                        && !matches!(item.mutation, Mutation::CustomerUpsert(_))
                     {
-                        if !matches!(item.mutation, Mutation::CustomerUpsert(_)) {
-                            Self::remove_event(&tx, item.mutation.record_id())?;
-                        }
+                        Self::remove_event(&tx, item.mutation.record_id())?;
                     }
                     tx.execute(
                         "UPDATE outbox SET status = 'rejected', reason = ?2 WHERE idempotency_key = ?1",
