@@ -136,6 +136,7 @@ fn kind_of(mutation: &Mutation) -> &'static str {
         Mutation::AgentHandover(_) => "agent_handover",
         Mutation::DayClose(_) => "day_close",
         Mutation::OpeningBalance(_) => "opening_balance",
+        Mutation::Order(_) => "order",
     }
 }
 

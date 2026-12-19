@@ -27,6 +27,7 @@ pub enum Mutation {
     AgentHandover(HandoverData),
     DayClose(DayCloseData),
     OpeningBalance(OpeningBalanceData),
+    Order(OrderData),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,6 +196,66 @@ pub struct OpeningBalanceData {
     pub amount: i64,
 }
 
+/// An order for goods, placed by staff, an agent in the field or the
+/// customer. Not money until it is billed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OrderData {
+    pub order_id: Uuid,
+    pub customer_id: Uuid,
+    pub lines: Vec<OrderLine>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OrderLine {
+    pub product_id: Option<Uuid>,
+    pub description: String,
+    pub quantity: i64,
+    pub unit: String,
+}
+
+impl OrderData {
+    pub fn validate(&self) -> CoreResult<()> {
+        if self.lines.is_empty() || self.lines.len() > 100 {
+            return Err(CoreError::Invalid("an order needs 1-100 lines"));
+        }
+        for line in &self.lines {
+            let d = line.description.trim().chars().count();
+            let u = line.unit.trim().chars().count();
+            if d == 0 || d > 200 || u == 0 || u > 40 {
+                return Err(CoreError::Invalid("each line needs a description and unit"));
+            }
+            if line.quantity <= 0 {
+                return Err(CoreError::NonPositiveQuantity);
+            }
+        }
+        if self
+            .note
+            .as_ref()
+            .is_some_and(|n| n.chars().count() > 1_000)
+        {
+            return Err(CoreError::Invalid("note is too long"));
+        }
+        Ok(())
+    }
+
+    /// One-line summary for notifications, e.g. "2 dz Hinge, 1 box Screws".
+    pub fn summary(&self, max_chars: usize) -> String {
+        let text = self
+            .lines
+            .iter()
+            .map(|l| format!("{} {} {}", l.quantity, l.unit.trim(), l.description.trim()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if text.chars().count() <= max_chars {
+            text
+        } else {
+            let cut: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+            format!("{cut}…")
+        }
+    }
+}
+
 /// End-of-day drawer count.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DayCloseData {
@@ -319,6 +380,7 @@ impl Mutation {
             Mutation::SalesReturn(r) => r.customer_id,
             Mutation::WriteOff(w) => Some(w.customer_id),
             Mutation::OpeningBalance(o) => Some(o.customer_id),
+            Mutation::Order(o) => Some(o.customer_id),
             Mutation::Expense(_) | Mutation::AgentHandover(_) | Mutation::DayClose(_) => None,
         }
     }
@@ -338,6 +400,7 @@ impl Mutation {
             Mutation::AgentHandover(h) => h.handover_id,
             Mutation::DayClose(d) => d.close_id,
             Mutation::OpeningBalance(o) => o.entry_id,
+            Mutation::Order(o) => o.order_id,
         }
     }
 
@@ -375,6 +438,10 @@ impl Mutation {
                 if h.counted < 0 {
                     return Err(CoreError::Invalid("counted cash cannot be negative"));
                 }
+                Ok(Paisa::ZERO)
+            }
+            Mutation::Order(o) => {
+                o.validate()?;
                 Ok(Paisa::ZERO)
             }
             Mutation::OpeningBalance(o) => {
@@ -662,6 +729,49 @@ mod tests {
         });
         assert_eq!(e.receivable_delta().unwrap(), Paisa::ZERO);
         assert_eq!(e.customer_id(), None);
+    }
+
+    #[test]
+    fn order_validation_and_summary() {
+        let line = |q: i64, d: &str| OrderLine {
+            product_id: None,
+            description: d.into(),
+            quantity: q,
+            unit: "dz".into(),
+        };
+        let order = OrderData {
+            order_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            lines: vec![line(2, "Hinge"), line(1, "Screws")],
+            note: None,
+        };
+        assert!(order.validate().is_ok());
+        assert_eq!(order.summary(100), "2 dz Hinge, 1 dz Screws");
+        assert_eq!(order.summary(10), "2 dz Hing…");
+        assert!(
+            OrderData {
+                lines: vec![],
+                ..order.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            OrderData {
+                lines: vec![line(0, "X")],
+                ..order.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            OrderData {
+                lines: vec![line(1, " ")],
+                ..order
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]
