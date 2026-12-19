@@ -32,3 +32,13 @@ coverage/
 .idea/
 .DS_Store
 *.log
+
+# Deployment secrets
+deploy/prod.env
+deploy/rclone.conf
+*.age
+backup-key.txt
+# Android signing
+**/android/key.properties
+**/*.jks
+**/*.keystore

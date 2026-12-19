@@ -1,0 +1,9 @@
+target
+**/node_modules
+**/build
+**/.dart_tool
+apps/desktop/dist
+.git
+.env
+*.sqlite
+*.db
