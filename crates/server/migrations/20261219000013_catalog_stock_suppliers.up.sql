@@ -127,8 +127,29 @@ ALTER TABLE bills
     ADD COLUMN paid_bank     bigint NOT NULL DEFAULT 0 CHECK (paid_bank >= 0),
     ADD COLUMN walk_in_name  text CHECK (length(walk_in_name) <= 200),
     ADD COLUMN walk_in_phone text;
-ALTER TABLE bills DROP CONSTRAINT bills_check;
-ALTER TABLE bills DROP CONSTRAINT bills_paid_now_check;
+-- The two payment checks of migration 6 have generated names (bills_check2,
+-- bills_check3, ...), so they are found by definition. Exactly two must go;
+-- the discount and net checks stay.
+DO $$
+DECLARE
+    c record;
+    dropped integer := 0;
+BEGIN
+    FOR c IN
+        SELECT conname FROM pg_constraint
+         WHERE conrelid = 'bills'::regclass AND contype = 'c'
+           AND pg_get_constraintdef(oid) IN (
+               'CHECK (((paid_now >= 0) AND (paid_now <= net)))',
+               'CHECK (((customer_id IS NOT NULL) OR (paid_now = net)))')
+    LOOP
+        EXECUTE format('ALTER TABLE bills DROP CONSTRAINT %I', c.conname);
+        dropped := dropped + 1;
+    END LOOP;
+    IF dropped <> 2 THEN
+        RAISE EXCEPTION 'expected 2 bill payment checks, found %', dropped;
+    END IF;
+END
+$$;
 ALTER TABLE bills ADD CONSTRAINT bills_paid_check CHECK (paid_now >= 0 AND paid_now + paid_bank <= net);
 ALTER TABLE bills ADD CONSTRAINT bills_walk_in_paid CHECK (customer_id IS NOT NULL OR paid_now + paid_bank = net);
 
