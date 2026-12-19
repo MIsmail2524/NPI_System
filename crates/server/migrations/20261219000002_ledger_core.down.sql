@@ -1,0 +1,16 @@
+DROP TABLE IF EXISTS audit_log;
+DROP TABLE IF EXISTS installment_dues;
+DROP TABLE IF EXISTS installment_plans;
+DROP TABLE IF EXISTS account_balances;
+DROP TABLE IF EXISTS postings;
+DROP TABLE IF EXISTS journal_entries;
+DROP TABLE IF EXISTS product_units;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS customers;
+DROP TABLE IF EXISTS users;
+DROP FUNCTION IF EXISTS check_plan_dues();
+DROP FUNCTION IF EXISTS check_posting_entry_is_new();
+DROP FUNCTION IF EXISTS check_entry_balanced();
+DROP FUNCTION IF EXISTS apply_posting_to_balance();
+DROP FUNCTION IF EXISTS enable_tenant_rls(regclass);
+DROP FUNCTION IF EXISTS forbid_change();
