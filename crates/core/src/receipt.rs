@@ -176,6 +176,7 @@ mod tests {
             ],
             discount,
             paid_now: paid,
+            ..BillData::default()
         }
     }
 

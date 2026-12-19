@@ -44,6 +44,11 @@ pub enum Account {
     TaxPayable,
     /// Balancing account for balances imported from a previous system.
     OpeningEquity,
+    /// Money received or paid other than cash: card, bank transfer, cheque,
+    /// JazzCash / Easypaisa.
+    Bank,
+    /// Goods bought from suppliers.
+    Purchases,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

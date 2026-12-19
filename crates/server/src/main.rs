@@ -8,7 +8,9 @@ const USAGE: &str = "usage:
   npi-server create-shop <code> <shop name> <owner name> <owner phone>
                                    (owner password from NPI_OWNER_PASSWORD)
   npi-server import-customers <shop code> <file.csv> [--commit]
-                                   dry run unless --commit";
+                                   dry run unless --commit
+  npi-server import-candela <shop code> <export folder> [--commit]
+                                   Candela CSV export (see crates/server/src/candela.rs)";
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -48,6 +50,21 @@ async fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&report)?);
             if !report.errors.is_empty() || !report.rejected.is_empty() {
                 bail!("import has errors; nothing was written");
+            }
+            Ok(())
+        }
+        Some("import-candela") => {
+            let (code, dir) = match args.as_slice() {
+                [_, code, dir] | [_, code, dir, _] => (code, dir),
+                _ => bail!("{USAGE}"),
+            };
+            let commit = args.get(3).map(String::as_str) == Some("--commit");
+            let report =
+                npi_server::candela::import_candela(&db, code, std::path::Path::new(dir), commit)
+                    .await?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+            if commit && !report.committed {
+                bail!("import not committed: fix the skipped or rejected rows above");
             }
             Ok(())
         }

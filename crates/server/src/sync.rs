@@ -69,11 +69,46 @@ fn require(auth: &AuthUser, roles: &[Role]) -> Result<(), ItemError> {
     }
 }
 
-fn till_for(auth: &AuthUser) -> Till {
-    match auth.role {
-        Role::Agent => Till::Agent(auth.user_id),
-        _ => Till::Shop,
+/// Where received money goes: bank payments to the bank account, cash to
+/// the agent's hand or the shop drawer.
+fn till_for(auth: &AuthUser, method: PaymentMethod) -> Till {
+    match (method, auth.role) {
+        (PaymentMethod::Bank, _) => Till::Bank,
+        (PaymentMethod::Cash, Role::Agent) => Till::Agent(auth.user_id),
+        (PaymentMethod::Cash, _) => Till::Shop,
     }
+}
+
+/// Write stock movements for a mutation's stock effects.
+async fn record_stock(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    mutation: &Mutation,
+    kind: &str,
+    occurred_at: OffsetDateTime,
+    reason: Option<&str>,
+) -> Result<(), ItemError> {
+    let effects = mutation
+        .stock_effects()
+        .map_err(|e| reject(e.to_string()))?;
+    for (product, quantity) in effects {
+        sqlx::query(
+            "INSERT INTO stock_movements (tenant_id, product_id, quantity, kind, source_id, reason,
+                                          occurred_at, created_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(auth.tenant_id)
+        .bind(product)
+        .bind(quantity)
+        .bind(kind)
+        .bind(mutation.record_id())
+        .bind(reason)
+        .bind(occurred_at)
+        .bind(auth.user_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 fn positive(amount: i64) -> Result<Paisa, ItemError> {
@@ -179,12 +214,19 @@ async fn apply(
         Mutation::CustomerUpsert(c) => {
             require(auth, STAFF)?;
             sqlx::query(
-                "INSERT INTO customers (id, tenant_id, name, phone, cnic, address, area, assigned_agent_id)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                "INSERT INTO customers (id, tenant_id, name, phone, cnic, address, area, assigned_agent_id,
+                                        code, phone2, city, allow_credit)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, coalesce($12, true))
                  ON CONFLICT (id) DO UPDATE SET
                      name = EXCLUDED.name, phone = EXCLUDED.phone, cnic = EXCLUDED.cnic,
                      address = EXCLUDED.address, area = EXCLUDED.area,
-                     assigned_agent_id = EXCLUDED.assigned_agent_id, updated_at = now()",
+                     assigned_agent_id = EXCLUDED.assigned_agent_id,
+                     -- Fields older clients do not send are kept, not cleared.
+                     code = coalesce($9, customers.code),
+                     phone2 = coalesce($10, customers.phone2),
+                     city = coalesce($11, customers.city),
+                     allow_credit = coalesce($12, customers.allow_credit),
+                     updated_at = now()",
             )
             .bind(c.id)
             .bind(auth.tenant_id)
@@ -194,6 +236,10 @@ async fn apply(
             .bind(c.address.as_deref())
             .bind(c.area.as_deref())
             .bind(c.assigned_agent_id)
+            .bind(c.code.as_deref().map(str::trim).filter(|v| !v.is_empty()))
+            .bind(c.phone2.as_deref().and_then(clean_phone))
+            .bind(c.city.as_deref().map(str::trim).filter(|v| !v.is_empty()))
+            .bind(c.allow_credit)
             .execute(&mut *conn)
             .await?;
             Ok(Applied {
@@ -209,7 +255,7 @@ async fn apply(
                 p.payment_id,
                 p.customer_id,
                 positive(p.amount)?,
-                till_for(auth),
+                till_for(auth, p.method),
             )
             .map_err(|e| reject(e.to_string()))?;
             insert_entry(conn, &entry, &meta).await?;
@@ -269,7 +315,7 @@ async fn apply(
                 p.plan_id,
                 p.payment_id,
                 positive(p.amount)?,
-                till_for(auth),
+                till_for(auth, p.method),
                 &meta,
             )
             .await?;
@@ -337,6 +383,236 @@ async fn apply(
                 entity_id: o.entry_id,
                 op: "insert",
                 customer_id: Some(o.customer_id),
+            })
+        }
+        Mutation::ProductUpsert(p) => {
+            require(auth, MANAGERS)
+                .map_err(|_| reject("products are managed by a manager or owner"))?;
+            p.validate().map_err(|e| reject(e.to_string()))?;
+            sqlx::query(
+                "INSERT INTO products (id, tenant_id, name, sku, category, base_unit, retail_price,
+                                       wholesale_price, cost_price, active)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                 ON CONFLICT (id) DO UPDATE SET
+                     name = EXCLUDED.name, sku = EXCLUDED.sku, category = EXCLUDED.category,
+                     base_unit = EXCLUDED.base_unit, retail_price = EXCLUDED.retail_price,
+                     wholesale_price = EXCLUDED.wholesale_price, cost_price = EXCLUDED.cost_price,
+                     active = EXCLUDED.active, updated_at = now()",
+            )
+            .bind(p.id)
+            .bind(auth.tenant_id)
+            .bind(p.name.trim())
+            .bind(p.code.as_deref().map(str::trim).filter(|c| !c.is_empty()))
+            .bind(
+                p.category
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|c| !c.is_empty()),
+            )
+            .bind(p.base_unit.trim())
+            .bind(p.retail_price)
+            .bind(p.wholesale_price)
+            .bind(p.cost_price)
+            .bind(p.active)
+            .execute(&mut *conn)
+            .await?;
+            sqlx::query("DELETE FROM product_barcodes WHERE product_id = $1")
+                .bind(p.id)
+                .execute(&mut *conn)
+                .await?;
+            for barcode in &p.barcodes {
+                sqlx::query(
+                    "INSERT INTO product_barcodes (tenant_id, barcode, product_id) VALUES ($1, $2, $3)",
+                )
+                .bind(auth.tenant_id)
+                .bind(barcode.trim())
+                .bind(p.id)
+                .execute(&mut *conn)
+                .await?;
+            }
+            sqlx::query("DELETE FROM product_units WHERE product_id = $1")
+                .bind(p.id)
+                .execute(&mut *conn)
+                .await?;
+            for unit in &p.pack_units {
+                sqlx::query(
+                    "INSERT INTO product_units (id, tenant_id, product_id, name, factor, price)
+                     VALUES ($1, $2, $3, $4, $5, $6)",
+                )
+                .bind(Uuid::now_v7())
+                .bind(auth.tenant_id)
+                .bind(p.id)
+                .bind(unit.name.trim())
+                .bind(i32::try_from(unit.factor).map_err(|_| reject("pack too large"))?)
+                .bind(unit.price)
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok(Applied {
+                entity: "product",
+                entity_id: p.id,
+                op: "upsert",
+                customer_id: None,
+            })
+        }
+        Mutation::SupplierUpsert(sup) => {
+            require(auth, STAFF)?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            sqlx::query(
+                "INSERT INTO suppliers (id, tenant_id, name, phone, address, code)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, phone = EXCLUDED.phone,
+                     address = EXCLUDED.address, code = EXCLUDED.code, updated_at = now()",
+            )
+            .bind(sup.id)
+            .bind(auth.tenant_id)
+            .bind(sup.name.trim())
+            .bind(sup.phone.as_deref().and_then(clean_phone))
+            .bind(sup.address.as_deref())
+            .bind(sup.code.as_deref())
+            .execute(&mut *conn)
+            .await?;
+            Ok(Applied {
+                entity: "supplier",
+                entity_id: sup.id,
+                op: "upsert",
+                customer_id: None,
+            })
+        }
+        Mutation::Purchase(pur) => {
+            require(auth, MANAGERS)
+                .map_err(|_| reject("purchases are recorded by a manager or owner"))?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let total = pur.total().map_err(|e| reject(e.to_string()))?;
+            let entry = posting::purchase(
+                pur.purchase_id,
+                pur.supplier_id,
+                total,
+                Paisa::new(pur.paid_cash),
+                Paisa::new(pur.paid_bank),
+            )
+            .map_err(|e| reject(e.to_string()))?;
+            let memo = pur
+                .invoice_no
+                .as_deref()
+                .map(|n| format!("Supplier invoice {n}"));
+            insert_entry(conn, &entry, &EntryMeta { memo, ..meta }).await?;
+            sqlx::query(
+                "INSERT INTO purchases (id, tenant_id, supplier_id, invoice_no, total, paid_cash, paid_bank, created_by)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(pur.purchase_id)
+            .bind(auth.tenant_id)
+            .bind(pur.supplier_id)
+            .bind(pur.invoice_no.as_deref().map(str::trim))
+            .bind(total.get())
+            .bind(pur.paid_cash)
+            .bind(pur.paid_bank)
+            .bind(auth.user_id)
+            .execute(&mut *conn)
+            .await?;
+            for (i, line) in pur.lines.iter().enumerate() {
+                sqlx::query(
+                    "INSERT INTO purchase_lines (tenant_id, purchase_id, line_no, product_id, quantity,
+                                                 unit_factor, unit_cost)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                )
+                .bind(auth.tenant_id)
+                .bind(pur.purchase_id)
+                .bind(i32::try_from(i + 1).map_err(|_| reject("too many lines"))?)
+                .bind(line.product_id)
+                .bind(line.quantity)
+                .bind(i32::try_from(line.unit_factor).map_err(|_| reject("pack too large"))?)
+                .bind(line.unit_cost)
+                .execute(&mut *conn)
+                .await?;
+            }
+            record_stock(
+                conn,
+                auth,
+                &item.mutation,
+                "purchase",
+                item.occurred_at,
+                None,
+            )
+            .await?;
+            Ok(Applied {
+                entity: "purchase",
+                entity_id: pur.purchase_id,
+                op: "insert",
+                customer_id: None,
+            })
+        }
+        Mutation::SupplierPayment(sp) => {
+            require(auth, MANAGERS)
+                .map_err(|_| reject("supplier payments are made by a manager or owner"))?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let entry = posting::supplier_payment(
+                sp.payment_id,
+                sp.supplier_id,
+                Paisa::new(sp.amount),
+                sp.method == PaymentMethod::Bank,
+            )
+            .map_err(|e| reject(e.to_string()))?;
+            insert_entry(conn, &entry, &meta).await?;
+            Ok(Applied {
+                entity: "journal_entry",
+                entity_id: sp.payment_id,
+                op: "insert",
+                customer_id: None,
+            })
+        }
+        Mutation::SupplierOpeningBalance(o) => {
+            require(auth, &[Role::Owner]).map_err(|_| reject("opening balances need the owner"))?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let entry =
+                posting::supplier_opening_balance(o.entry_id, o.supplier_id, Paisa::new(o.amount))
+                    .map_err(|e| reject(e.to_string()))?;
+            insert_entry(conn, &entry, &meta).await?;
+            Ok(Applied {
+                entity: "journal_entry",
+                entity_id: o.entry_id,
+                op: "insert",
+                customer_id: None,
+            })
+        }
+        Mutation::StockAdjustment(adj) => {
+            require(auth, MANAGERS)
+                .map_err(|_| reject("stock adjustments need a manager or owner"))?;
+            item.mutation
+                .receivable_delta()
+                .map_err(|e| reject(e.to_string()))?;
+            let kind = if adj.reason == "opening" {
+                "opening"
+            } else {
+                "adjustment"
+            };
+            let reason = match adj.note.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+                Some(note) => format!("{}: {note}", adj.reason),
+                None => adj.reason.clone(),
+            };
+            record_stock(
+                conn,
+                auth,
+                &item.mutation,
+                kind,
+                item.occurred_at,
+                Some(&reason),
+            )
+            .await?;
+            Ok(Applied {
+                entity: "stock_adjustment",
+                entity_id: adj.adjustment_id,
+                op: "insert",
+                customer_id: None,
             })
         }
         Mutation::SalesReturn(ret) => {
@@ -654,6 +930,35 @@ async fn apply_bill(
             return Err(reject("discount above the cashier limit needs approval"));
         }
     }
+    // Credit rules: customers marked "no credit", or a bill that takes them
+    // over their limit, need a manager or owner (BUSINESS-RULES.md).
+    let on_account = sale
+        .net()
+        .and_then(|n| n.checked_sub(sale.paid_total()?))
+        .map_err(|e| reject(e.to_string()))?;
+    if let (Some(customer), true) = (b.customer_id, on_account.is_positive()) {
+        let (allow_credit, limit): (bool, i64) =
+            sqlx::query_as("SELECT allow_credit, credit_limit FROM customers WHERE id = $1")
+                .bind(customer)
+                .fetch_one(&mut *conn)
+                .await?;
+        if !MANAGERS.contains(&auth.role) {
+            if !allow_credit {
+                return Err(reject(
+                    "credit is not allowed for this customer; a manager must approve",
+                ));
+            }
+            let owed = account_balance(conn, auth, Account::CustomerReceivable(customer)).await?;
+            let after = owed
+                .checked_add(on_account)
+                .map_err(|e| reject(e.to_string()))?;
+            if limit > 0 && after.get() > limit {
+                return Err(reject(
+                    "this bill takes the customer over their credit limit; a manager must approve",
+                ));
+            }
+        }
+    }
     let prefix: String = sqlx::query_scalar("SELECT bill_prefix FROM devices WHERE id = $1")
         .bind(auth.device_id)
         .fetch_one(&mut *conn)
@@ -666,8 +971,8 @@ async fn apply_bill(
     let net = sale.net().map_err(|e| reject(e.to_string()))?;
     sqlx::query(
         "INSERT INTO bills (id, tenant_id, number, customer_id, gross, discount, net, paid_now,
-                            device_id, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                            device_id, created_by, paid_bank, walk_in_name, walk_in_phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(b.bill_id)
     .bind(auth.tenant_id)
@@ -679,7 +984,24 @@ async fn apply_bill(
     .bind(sale.paid_now.get())
     .bind(auth.device_id)
     .bind(auth.user_id)
+    .bind(sale.paid_bank.get())
+    .bind(
+        b.walk_in_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty()),
+    )
+    .bind(b.walk_in_phone.as_deref().and_then(clean_phone))
     .execute(&mut *conn)
+    .await?;
+    record_stock(
+        conn,
+        auth,
+        &Mutation::Bill(b.clone()),
+        "sale",
+        meta.occurred_at,
+        None,
+    )
     .await?;
     for (i, line) in b.lines.iter().enumerate() {
         let amount = line.amount().map_err(|e| reject(e.to_string()))?;

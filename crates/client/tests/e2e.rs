@@ -108,6 +108,7 @@ async fn offline_work_syncs_once_and_matches_server(db: PgPool) {
             lines: vec![line(2, 15_000), line(1, 2_500)],
             discount: 500,
             paid_now: 10_000,
+            ..BillInput::default()
         })
         .unwrap();
     assert!(number.ends_with("-000001"), "{number}");
@@ -167,6 +168,7 @@ async fn rejected_changes_are_undone_locally_and_listed(db: PgPool) {
             lines: vec![line(1, 10_000)],
             discount: 500,
             paid_now: 0,
+            ..BillInput::default()
         })
         .unwrap();
     assert_eq!(counter.customer(ali).unwrap().unwrap().balance, 9_500);
@@ -269,6 +271,7 @@ fn invalid_input_is_refused_before_queueing() {
             lines: vec![line(1, 100)],
             discount: 0,
             paid_now: 0,
+            ..BillInput::default()
         })
         .is_err()
     );
@@ -293,6 +296,7 @@ async fn shop_operations_sync_and_reports(db: PgPool) {
             lines: vec![line(1, 10_000)],
             discount: 0,
             paid_now: 4_000,
+            ..BillInput::default()
         })
         .unwrap();
     owner
@@ -340,4 +344,101 @@ async fn shop_operations_sync_and_reports(db: PgPool) {
     assert!(owner.bill(bill_id).unwrap().is_some());
     assert_eq!(owner.count_print(bill_id).unwrap(), 0);
     assert_eq!(owner.count_print(bill_id).unwrap(), 1);
+}
+
+#[sqlx::test(migrations = "../server/migrations")]
+async fn catalog_barcodes_and_local_stock(db: PgPool) {
+    use npi_client::{PackUnitData, ProductData, PurchaseData, PurchaseLine, SupplierData};
+
+    let shop = start(&db).await;
+    let owner = client(&shop, "03000000001").await;
+    let counter = client(&shop, "03000000002").await;
+    let hinge = owner
+        .save_product(ProductData {
+            id: Uuid::nil(),
+            name: "Door hinge 4 inch".into(),
+            code: Some("1001".into()),
+            barcodes: vec![" 8961001 ".into()],
+            category: Some("Hardware".into()),
+            base_unit: "pc".into(),
+            retail_price: 1_500,
+            wholesale_price: Some(1_300),
+            cost_price: Some(900),
+            pack_units: vec![PackUnitData {
+                name: "dz".into(),
+                factor: 12,
+                price: Some(16_000),
+            }],
+            active: true,
+        })
+        .unwrap();
+    let supplier = owner
+        .save_supplier(SupplierData {
+            id: Uuid::nil(),
+            name: "Karachi Traders".into(),
+            phone: Some("021 3456 7890".into()),
+            address: None,
+            code: None,
+        })
+        .unwrap();
+    owner
+        .record_purchase(PurchaseData {
+            purchase_id: Uuid::nil(),
+            supplier_id: supplier,
+            invoice_no: Some("KT-1".into()),
+            lines: vec![PurchaseLine {
+                product_id: hinge,
+                quantity: 4,
+                unit_factor: 12,
+                unit_cost: 10_000,
+            }],
+            paid_cash: 0,
+            paid_bank: 0,
+        })
+        .unwrap();
+    assert_eq!(owner.search_products("hinge", 10).unwrap()[0].stock, 48);
+    owner.sync().await.unwrap();
+
+    // The counter PC gets the catalog, finds the item by barcode, sells 1 dozen.
+    counter.sync().await.unwrap();
+    let found = counter.product_by_code("8961001").unwrap().unwrap();
+    assert_eq!(found.id, hinge);
+    assert_eq!(found.stock, 48);
+    assert_eq!(found.pack_units[0].factor, 12);
+    assert_eq!(counter.product_by_code("1001").unwrap().unwrap().id, hinge);
+    assert!(counter.product_by_code("nope").unwrap().is_none());
+    counter
+        .create_bill(BillInput {
+            customer_id: None,
+            lines: vec![BillLine {
+                product_id: Some(hinge),
+                description: found.name.clone(),
+                quantity: 1,
+                unit: "dz".into(),
+                unit_factor: 12,
+                unit_price: 16_000,
+            }],
+            discount: 0,
+            paid_now: 10_000,
+            paid_bank: 6_000,
+            walk_in_name: Some("Bilal".into()),
+            walk_in_phone: Some("0333 1234567".into()),
+        })
+        .unwrap();
+    assert_eq!(counter.product_by_code("1001").unwrap().unwrap().stock, 36);
+    let report = counter.sync().await.unwrap();
+    assert_eq!(report.rejected, 0, "{:?}", counter.rejected().unwrap());
+    owner.sync().await.unwrap();
+    assert_eq!(owner.product_by_code("1001").unwrap().unwrap().stock, 36);
+    let server_stock: i64 =
+        sqlx::query_scalar("SELECT quantity FROM stock_balances WHERE product_id = $1")
+            .bind(hinge)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(server_stock, 36);
+    assert_eq!(
+        owner.suppliers().unwrap()[0].phone.as_deref(),
+        Some("02134567890")
+    );
 }

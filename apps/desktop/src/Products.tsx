@@ -1,0 +1,176 @@
+import { FormEvent, useEffect, useState } from "react";
+import { api, Product } from "./api";
+import { formatPaisa, parseRupees, rupeeText } from "./money";
+
+export const NIL = "00000000-0000-0000-0000-000000000000";
+
+type Draft = {
+  id: string;
+  name: string;
+  code: string;
+  barcodes: string;
+  category: string;
+  base_unit: string;
+  retail: string;
+  wholesale: string;
+  cost: string;
+  packName: string;
+  packFactor: string;
+  active: boolean;
+};
+
+const empty: Draft = {
+  id: NIL,
+  name: "",
+  code: "",
+  barcodes: "",
+  category: "",
+  base_unit: "pc",
+  retail: "",
+  wholesale: "",
+  cost: "",
+  packName: "",
+  packFactor: "",
+  active: true,
+};
+
+const rupees = rupeeText;
+
+function fromProduct(p: Product): Draft {
+  return {
+    id: p.id,
+    name: p.name,
+    code: p.code ?? "",
+    barcodes: "",
+    category: p.category ?? "",
+    base_unit: p.base_unit,
+    retail: rupees(p.retail_price),
+    wholesale: rupees(p.wholesale_price),
+    cost: rupees(p.cost_price),
+    packName: p.pack_units[0]?.name ?? "",
+    packFactor: p.pack_units[0] ? String(p.pack_units[0].factor) : "",
+    active: p.active,
+  };
+}
+
+export function Products({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
+  const [query, setQuery] = useState("");
+  const [rows, setRows] = useState<Product[]>([]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.searchProducts(query).then(setRows).catch((e) => setMessage(String(e)));
+  }, [query, refreshKey]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!draft) return;
+    const retail = parseRupees(draft.retail);
+    const wholesale = draft.wholesale.trim() ? parseRupees(draft.wholesale) : null;
+    const cost = draft.cost.trim() ? parseRupees(draft.cost) : null;
+    const factor = draft.packFactor.trim() ? Number(draft.packFactor) : null;
+    if (retail === null || (draft.wholesale.trim() && wholesale === null) || (draft.cost.trim() && cost === null)) {
+      return setMessage("Prices must be amounts like 150 or 150.50.");
+    }
+    if (factor !== null && (!Number.isInteger(factor) || factor < 2)) {
+      return setMessage("Pack size must be a whole number of at least 2.");
+    }
+    try {
+      await api.saveProduct({
+        id: draft.id,
+        name: draft.name,
+        code: draft.code.trim() || null,
+        barcodes: draft.barcodes.split(",").map((b) => b.trim()).filter(Boolean),
+        category: draft.category.trim() || null,
+        base_unit: draft.base_unit.trim() || "pc",
+        retail_price: retail,
+        wholesale_price: wholesale,
+        cost_price: cost,
+        pack_units: factor ? [{ name: draft.packName.trim() || `pack of ${factor}`, factor, price: null }] : [],
+        active: draft.active,
+      });
+      setMessage(`Saved ${draft.name}.`);
+      setDraft(null);
+      onChanged();
+    } catch (err) {
+      setMessage(String(err));
+    }
+  }
+
+  async function adjust(p: Product) {
+    const text = window.prompt(`Change stock of ${p.name} by (e.g. -2 for damage, 50 for opening stock)`);
+    if (!text) return;
+    const qty = Number(text);
+    if (!Number.isInteger(qty) || qty === 0) return setMessage("Enter a whole number, not zero.");
+    const reason = qty > 0 && p.stock === 0 ? "opening" : window.confirm("Damaged or lost? (Cancel = stock count correction)") ? "damage" : "count";
+    try {
+      await api.adjustStock(p.id, qty, reason, null);
+      setMessage("Stock updated.");
+      onChanged();
+    } catch (err) {
+      setMessage(String(err));
+    }
+  }
+
+  return (
+    <section className="split">
+      <div className="list-pane">
+        <div className="toolbar">
+          <input autoFocus type="search" placeholder="Search name, code or category" aria-label="Search products"
+            value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button onClick={() => setDraft({ ...empty })}>New product</button>
+        </div>
+        {message && <p role="status">{message}</p>}
+        <ul className="list">
+          {rows.map((p) => (
+            <li key={p.id}>
+              <button onClick={() => setDraft(fromProduct(p))}>
+                <span>
+                  <strong>{p.name}</strong>
+                  <small>{[p.code, p.category].filter(Boolean).join(" · ")}</small>
+                </span>
+                <span>
+                  {formatPaisa(p.retail_price)}
+                  <small className={p.stock <= 0 ? "owes" : ""}>{p.stock} {p.base_unit}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+          {rows.length === 0 && <li className="empty">No products. Add one or import from Candela.</li>}
+        </ul>
+      </div>
+      <div className="detail-pane">
+        {draft && (
+          <form className="card" onSubmit={save}>
+            <h2>{draft.id === NIL ? "New product" : "Edit product"}</h2>
+            <div className="grid">
+              <label>Name<input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+              <label>Item code<input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></label>
+              <label>Extra barcodes (comma separated)<input value={draft.barcodes} onChange={(e) => setDraft({ ...draft, barcodes: e.target.value })} /></label>
+              <label>Category<input value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} /></label>
+              <label>Unit<input value={draft.base_unit} onChange={(e) => setDraft({ ...draft, base_unit: e.target.value })} /></label>
+              <label>Retail price (Rs)<input required inputMode="decimal" value={draft.retail} onChange={(e) => setDraft({ ...draft, retail: e.target.value })} /></label>
+              <label>Wholesale price (Rs)<input inputMode="decimal" value={draft.wholesale} onChange={(e) => setDraft({ ...draft, wholesale: e.target.value })} /></label>
+              <label>Cost price (Rs)<input inputMode="decimal" value={draft.cost} onChange={(e) => setDraft({ ...draft, cost: e.target.value })} /></label>
+              <label>Pack name (e.g. dz, box)<input value={draft.packName} onChange={(e) => setDraft({ ...draft, packName: e.target.value })} /></label>
+              <label>Pieces per pack<input inputMode="numeric" value={draft.packFactor} onChange={(e) => setDraft({ ...draft, packFactor: e.target.value })} /></label>
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} /> Active
+            </label>
+            <div className="actions">
+              <button type="submit">Save</button>
+              {draft.id !== NIL && (
+                <button type="button" className="secondary" onClick={() => { const p = rows.find((r) => r.id === draft.id); if (p) void adjust(p); }}>
+                  Adjust stock
+                </button>
+              )}
+              <button type="button" className="secondary" onClick={() => setDraft(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}

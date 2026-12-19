@@ -31,3 +31,11 @@ export function parsePercent(input: string): number | null {
   const bps = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
   return bps <= 100_000 ? bps : null;
 }
+
+/** 123450 → "1234.50" for editable inputs (integer maths only). */
+export function rupeeText(paisa: number | null): string {
+  if (paisa === null || !Number.isSafeInteger(paisa)) return "";
+  const sign = paisa < 0 ? "-" : "";
+  const abs = Math.abs(paisa);
+  return `${sign}${Math.floor(abs / 100)}.${(abs % 100).toString().padStart(2, "0")}`;
+}

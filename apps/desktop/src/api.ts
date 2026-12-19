@@ -27,6 +27,10 @@ export type CustomerInput = {
   address?: string | null;
   area?: string | null;
   assigned_agent_id?: string | null;
+  code?: string | null;
+  phone2?: string | null;
+  city?: string | null;
+  allow_credit?: boolean | null;
 };
 export type BillLine = {
   product_id: string | null;
@@ -40,7 +44,37 @@ export type BillInput = {
   customer_id: string | null;
   lines: BillLine[];
   discount: number;
+  /** Cash received now (paisa). */
   paid_now: number;
+  /** Card / bank / wallet received now (paisa). */
+  paid_bank: number;
+  walk_in_name: string | null;
+  walk_in_phone: string | null;
+};
+export type PaymentMethod = "cash" | "bank";
+export type PackUnit = { name: string; factor: number; price: number | null };
+export type Product = {
+  id: string;
+  name: string;
+  code: string | null;
+  category: string | null;
+  base_unit: string;
+  retail_price: number;
+  wholesale_price: number | null;
+  cost_price: number | null;
+  pack_units: PackUnit[];
+  active: boolean;
+  stock: number;
+};
+export type ProductInput = Omit<Product, "stock"> & { barcodes: string[] };
+export type Supplier = { id: string; name: string; phone: string | null; code: string | null };
+export type PurchaseInput = {
+  purchase_id: string;
+  supplier_id: string;
+  invoice_no: string | null;
+  lines: { product_id: string; quantity: number; unit_factor: number; unit_cost: number }[];
+  paid_cash: number;
+  paid_bank: number;
 };
 export type Frequency = "daily" | "weekly" | "fortnightly" | "monthly";
 export type InstallmentInput = {
@@ -145,6 +179,19 @@ export const api = {
   setPrinter: (printer: string) => invoke<void>("set_printer", { printer }),
   receiptPreview: (billId: string) => invoke<string[]>("receipt_preview", { billId }),
   printReceipt: (billId: string) => invoke<void>("print_receipt", { billId }),
+  recordPaymentBy: (customerId: string, amount: number, method: PaymentMethod) =>
+    invoke<string>("record_payment_by", { customerId, amount, method }),
+  searchProducts: (query: string) => invoke<Product[]>("search_products", { query }),
+  productByCode: (code: string) => invoke<Product | null>("product_by_code", { code }),
+  saveProduct: (product: ProductInput) => invoke<string>("save_product", { product }),
+  adjustStock: (productId: string, quantity: number, reason: string, note: string | null) =>
+    invoke<string>("adjust_stock", { productId, quantity, reason, note }),
+  suppliers: () => invoke<Supplier[]>("suppliers"),
+  saveSupplier: (supplier: { id: string; name: string; phone: string | null; address: string | null; code: string | null }) =>
+    invoke<string>("save_supplier", { supplier }),
+  recordPurchase: (purchase: PurchaseInput) => invoke<string>("record_purchase", { purchase }),
+  recordSupplierPayment: (supplierId: string, amount: number, method: PaymentMethod) =>
+    invoke<string>("record_supplier_payment", { supplierId, amount, method }),
   online: <T,>(method: "GET" | "POST" | "PUT", path: string, body?: unknown) =>
     invoke<T>("online", { method, path, body: body ?? null }),
 };

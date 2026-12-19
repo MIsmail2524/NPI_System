@@ -7,23 +7,38 @@ import { InstallmentForm } from "./InstallmentForm";
 import { Login } from "./Login";
 import { Messages } from "./Messages";
 import { Orders } from "./Orders";
+import { Products } from "./Products";
+import { Purchases } from "./Purchases";
 import { Staff } from "./Staff";
 import { Operations } from "./Operations";
 import { Reports } from "./Reports";
 import { SettingsPage } from "./SettingsPage";
 import "./App.css";
 
-type Tab = "customers" | "bill" | "installment" | "orders" | "operations" | "reports" | "staff" | "messages" | "settings";
+type Tab =
+  | "customers"
+  | "bill"
+  | "installment"
+  | "products"
+  | "purchases"
+  | "orders"
+  | "operations"
+  | "reports"
+  | "staff"
+  | "messages"
+  | "settings";
 const TABS: { id: Tab; label: string; key: string }[] = [
   { id: "customers", label: "Customers", key: "1" },
   { id: "bill", label: "New bill", key: "2" },
   { id: "installment", label: "Installment sale", key: "3" },
-  { id: "orders", label: "Orders", key: "4" },
-  { id: "operations", label: "Cash & returns", key: "5" },
-  { id: "reports", label: "Reports", key: "6" },
-  { id: "staff", label: "Staff", key: "7" },
-  { id: "messages", label: "WhatsApp", key: "8" },
-  { id: "settings", label: "Settings", key: "9" },
+  { id: "products", label: "Products", key: "4" },
+  { id: "purchases", label: "Purchases", key: "5" },
+  { id: "orders", label: "Orders", key: "6" },
+  { id: "operations", label: "Cash & returns", key: "7" },
+  { id: "reports", label: "Reports", key: "8" },
+  { id: "staff", label: "Staff", key: "9" },
+  { id: "messages", label: "WhatsApp", key: "0" },
+  { id: "settings", label: "Settings", key: "-" },
 ];
 
 function App() {
@@ -131,6 +146,8 @@ function App() {
         {tab === "reports" && <Reports refreshKey={refreshKey} />}
         {tab === "settings" && <SettingsPage />}
         {tab === "orders" && <Orders refreshKey={refreshKey} />}
+        {tab === "products" && <Products refreshKey={refreshKey} onChanged={refresh} />}
+        {tab === "purchases" && <Purchases onChanged={refresh} />}
         {tab === "staff" && <Staff />}
         {tab === "messages" && <Messages />}
       </main>

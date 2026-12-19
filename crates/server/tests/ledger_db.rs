@@ -81,6 +81,7 @@ fn credit_sale(customer: Uuid, gross: i64, paid: i64) -> JournalEntry {
             markup: Paisa::ZERO,
             tax: Paisa::ZERO,
             paid_now: Paisa::new(paid),
+            paid_bank: Paisa::ZERO,
             customer: Some(customer),
         },
     )

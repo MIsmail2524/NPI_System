@@ -14,6 +14,8 @@ pub enum Till {
     Shop,
     /// A recovery agent's cash in hand.
     Agent(Uuid),
+    /// Card, bank transfer, cheque or mobile wallet into the shop's account.
+    Bank,
 }
 
 impl Till {
@@ -21,6 +23,7 @@ impl Till {
         match self {
             Till::Shop => Account::Cash,
             Till::Agent(agent) => Account::AgentCash(agent),
+            Till::Bank => Account::Bank,
         }
     }
 }
@@ -33,12 +36,20 @@ pub struct Sale {
     pub discount: Paisa,
     pub markup: Paisa,
     pub tax: Paisa,
+    /// Cash received now.
     pub paid_now: Paisa,
+    /// Card / bank / wallet received now.
+    pub paid_bank: Paisa,
     /// Required when anything is left unpaid.
     pub customer: Option<Uuid>,
 }
 
 impl Sale {
+    /// Total received now, cash and bank.
+    pub fn paid_total(&self) -> CoreResult<Paisa> {
+        self.paid_now.checked_add(self.paid_bank)
+    }
+
     /// Amount the customer must pay in total.
     pub fn net(&self) -> CoreResult<Paisa> {
         self.gross
@@ -55,7 +66,7 @@ fn push_if_positive(postings: &mut Vec<Posting>, posting: Posting) {
 }
 
 pub fn sale(id: Uuid, s: &Sale) -> CoreResult<JournalEntry> {
-    for amount in [s.discount, s.markup, s.tax, s.paid_now] {
+    for amount in [s.discount, s.markup, s.tax, s.paid_now, s.paid_bank] {
         if amount.is_negative() {
             return Err(CoreError::Invalid("sale amounts cannot be negative"));
         }
@@ -67,14 +78,16 @@ pub fn sale(id: Uuid, s: &Sale) -> CoreResult<JournalEntry> {
         return Err(CoreError::Invalid("discount cannot exceed the bill"));
     }
     let net = s.net()?;
-    if s.paid_now > net {
+    let paid = s.paid_total()?;
+    if paid > net {
         return Err(CoreError::Invalid(
             "payment exceeds the bill; record change separately",
         ));
     }
-    let on_credit = net.checked_sub(s.paid_now)?;
-    let mut postings = Vec::with_capacity(6);
+    let on_credit = net.checked_sub(paid)?;
+    let mut postings = Vec::with_capacity(7);
     push_if_positive(&mut postings, Posting::debit(Account::Cash, s.paid_now));
+    push_if_positive(&mut postings, Posting::debit(Account::Bank, s.paid_bank));
     if on_credit.is_positive() {
         let customer = s
             .customer
@@ -235,6 +248,77 @@ pub fn cash_count_adjustment(
     JournalEntry::new(id, EntryKind::Expense, postings).map(Some)
 }
 
+/// Goods bought on a supplier invoice. `paid_cash` and `paid_bank` are
+/// paid immediately; the rest is owed to the supplier.
+pub fn purchase(
+    id: Uuid,
+    supplier: Uuid,
+    amount: Paisa,
+    paid_cash: Paisa,
+    paid_bank: Paisa,
+) -> CoreResult<JournalEntry> {
+    if !amount.is_positive() {
+        return Err(CoreError::NonPositiveAmount);
+    }
+    if paid_cash.is_negative() || paid_bank.is_negative() {
+        return Err(CoreError::Invalid("payments cannot be negative"));
+    }
+    let paid = paid_cash.checked_add(paid_bank)?;
+    if paid > amount {
+        return Err(CoreError::Invalid("payment exceeds the invoice"));
+    }
+    let owed = amount.checked_sub(paid)?;
+    let mut postings = vec![Posting::debit(Account::Purchases, amount)];
+    push_if_positive(&mut postings, Posting::credit(Account::Cash, paid_cash));
+    push_if_positive(&mut postings, Posting::credit(Account::Bank, paid_bank));
+    push_if_positive(
+        &mut postings,
+        Posting::credit(Account::SupplierPayable(supplier), owed),
+    );
+    JournalEntry::new(id, EntryKind::Purchase, postings)
+}
+
+/// The shop pays a supplier what it owes.
+pub fn supplier_payment(
+    id: Uuid,
+    supplier: Uuid,
+    amount: Paisa,
+    bank: bool,
+) -> CoreResult<JournalEntry> {
+    let from = if bank { Account::Bank } else { Account::Cash };
+    JournalEntry::new(
+        id,
+        EntryKind::SupplierPayment,
+        vec![
+            Posting::debit(Account::SupplierPayable(supplier), amount),
+            Posting::credit(from, amount),
+        ],
+    )
+}
+
+/// Balance carried over from the previous system for a supplier: positive
+/// means the shop owes the supplier.
+pub fn supplier_opening_balance(
+    id: Uuid,
+    supplier: Uuid,
+    amount: Paisa,
+) -> CoreResult<JournalEntry> {
+    let payable = Account::SupplierPayable(supplier);
+    let postings = if amount.is_negative() {
+        let advance = amount.checked_neg()?;
+        vec![
+            Posting::debit(payable, advance),
+            Posting::credit(Account::OpeningEquity, advance),
+        ]
+    } else {
+        vec![
+            Posting::debit(Account::OpeningEquity, amount),
+            Posting::credit(payable, amount),
+        ]
+    };
+    JournalEntry::new(id, EntryKind::OpeningBalance, postings)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +339,7 @@ mod tests {
             markup: p(0),
             tax: p(0),
             paid_now: p(10_000),
+            paid_bank: p(0),
             customer: None,
         }
     }
@@ -417,6 +502,57 @@ mod tests {
             p(20)
         );
         assert!(cash_count_adjustment(id(5), p(1_000), p(-1)).is_err());
+    }
+
+    #[test]
+    fn split_cash_and_bank_payment() {
+        let customer = id(7);
+        let s = Sale {
+            paid_now: p(3_000),
+            paid_bank: p(5_000),
+            customer: Some(customer),
+            ..base_sale()
+        };
+        let e = sale(id(1), &s).unwrap();
+        let b = Balances::from_entries([&e]).unwrap();
+        assert_eq!(b.get(Account::Cash), p(3_000));
+        assert_eq!(b.get(Account::Bank), p(5_000));
+        assert_eq!(b.get(Account::CustomerReceivable(customer)), p(2_000));
+        assert!(
+            sale(
+                id(2),
+                &Sale {
+                    paid_now: p(6_000),
+                    paid_bank: p(5_000),
+                    ..base_sale()
+                }
+            )
+            .is_err()
+        );
+        let by_bank = payment(id(3), customer, p(2_000), Till::Bank).unwrap();
+        assert_eq!(
+            Balances::from_entries([&by_bank])
+                .unwrap()
+                .get(Account::Bank),
+            p(2_000)
+        );
+    }
+
+    #[test]
+    fn purchases_and_supplier_payments() {
+        let supplier = id(20);
+        let bought = purchase(id(1), supplier, p(50_000), p(10_000), p(15_000)).unwrap();
+        let paid = supplier_payment(id(2), supplier, p(20_000), true).unwrap();
+        let opening = supplier_opening_balance(id(3), supplier, p(-1_000)).unwrap();
+        let b = Balances::from_entries([&bought, &paid, &opening]).unwrap();
+        assert_eq!(b.get(Account::Purchases), p(50_000));
+        assert_eq!(b.get(Account::Cash), p(-10_000));
+        assert_eq!(b.get(Account::Bank), p(-35_000));
+        // Owed 25,000, paid 20,000, advance 1,000 → shop owes 4,000 (credit −4,000).
+        assert_eq!(b.get(Account::SupplierPayable(supplier)), p(-4_000));
+        assert!(purchase(id(4), supplier, p(100), p(101), p(0)).is_err());
+        assert!(purchase(id(5), supplier, p(0), p(0), p(0)).is_err());
+        assert_eq!(b.net().unwrap(), Paisa::ZERO);
     }
 
     #[test]
