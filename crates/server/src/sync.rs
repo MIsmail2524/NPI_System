@@ -499,6 +499,7 @@ struct ChangeRow {
     device_id: Option<Uuid>,
     created_at: OffsetDateTime,
     delta: Option<i64>,
+    customer_id: Option<Uuid>,
 }
 
 impl From<ChangeRow> for Change {
@@ -512,6 +513,7 @@ impl From<ChangeRow> for Change {
             device_id: r.device_id,
             created_at: r.created_at,
             delta: r.delta,
+            customer_id: r.customer_id,
         }
     }
 }
@@ -530,7 +532,7 @@ pub async fn pull(
     // Agents only receive changes about customers assigned to them.
     let agent = (auth.role == Role::Agent).then_some(auth.user_id);
     let rows: Vec<ChangeRow> = sqlx::query_as(
-        "SELECT seq, entity, entity_id, op, payload, device_id, created_at, delta
+        "SELECT seq, entity, entity_id, op, payload, device_id, created_at, delta, customer_id
            FROM changes c
           WHERE tenant_id = $1 AND seq > $2
             AND ($4::uuid IS NULL OR c.customer_id IN (

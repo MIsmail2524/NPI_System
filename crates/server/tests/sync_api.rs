@@ -618,4 +618,5 @@ async fn pulled_changes_carry_the_balance_effect(db: PgPool) {
     let p = pull(&app, &cashier.access_token, 0).await;
     let deltas: Vec<Option<i64>> = p.changes.iter().map(|c| c.delta).collect();
     assert_eq!(deltas, [Some(0), Some(19_500), Some(-4_000)]);
+    assert!(p.changes.iter().all(|x| x.customer_id == Some(c)));
 }

@@ -336,6 +336,9 @@ pub struct Change {
     /// Lets clients show balances without re-implementing money rules.
     #[serde(default)]
     pub delta: Option<i64>,
+    /// Customer the change concerns (set by the server for every change).
+    #[serde(default)]
+    pub customer_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
