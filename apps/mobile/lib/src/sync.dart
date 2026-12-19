@@ -47,8 +47,9 @@ class Recovery {
 
   /// Collect money from a customer. Works offline.
   Future<String> collectPayment(String customerId, int amountPaisa) async {
-    if (amountPaisa <= 0)
+    if (amountPaisa <= 0) {
       throw ArgumentError('amount must be greater than zero');
+    }
     final paymentId = _uuid.v7();
     await store.record(
       item: pushItem(

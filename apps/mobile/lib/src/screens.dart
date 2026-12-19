@@ -325,8 +325,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
   }
 
   void _snack(String text) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
   }
 
   static const _labels = {
