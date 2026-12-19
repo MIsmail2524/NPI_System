@@ -4,8 +4,7 @@
 > Read order: `AGENTS.md` → this file → `docs/plan/ROADMAP.md` → latest `docs/plan/phase-*.md`.
 
 ## Current state (2026-12-19, night)
-- **Merged to `main`:** #1 Phase 0, #2 Phase 1, #10 Phase 2, #11 Phase 3, #13 Phase 3 part 2, #12 Phase 4, #14 Phase 5, #15 Phase 6, #16 Phase 7, #17 Phase 8.
-- **Open, stacked:** #18 real-data adjustments (base `main`) → #19 growth features (base `feature/real-data`). Merge #18 when CI is green, retarget #19 to `main`, wait for green, merge.
+- **Merged to `main`:** #1 Phase 0, #2 Phase 1, #10 Phase 2, #11 Phase 3, #13 Phase 3 part 2, #12 Phase 4, #14 Phase 5, #15 Phase 6, #16 Phase 7, #17 Phase 8, #18 real-data adjustments, #19 growth features. No feature PRs open.
 - **Feature checklist with tests:** `docs/FEATURE_STATUS.md` (what is done, partial, not built, and which test proves each).
 - **Growth features (#19):** stock in/out register (`stock_move` mutation, `GET /v1/stock/movements`), recovery schedules (`PUT /v1/customers/{id}/recovery`, `GET /v1/recovery/today`, `/v1/recovery/summary`), insights (`/v1/reports/insights`), payment reminders (worker job + `POST /v1/reminders/run`), campaigns (`/v1/campaigns`, opted-in only, STOP/START via webhook), tasks (`/v1/tasks`), WhatsApp templates `payment_collected`, `order_ready`, `day_closed`, `low_stock`, `payment_reminder` (`docs/WHATSAPP.md`). Desktop screens: Stock in/out, Recovery, Insights, Reminders & marketing. Mobile: Today screen. Migration 14.
 - **Real data:** the owner's earlier project (`RetailOS-*/`, git-ignored, never commit) documents the verified Candela export (490 tables; 824 customers, 6,269 products, 90k sales, 149 suppliers). Findings and design changes: `docs/research/03-real-data-candela.md`. The importer is `crates/server/src/candela.rs`.
@@ -66,6 +65,5 @@
 | 2026-12-19 | Login resolves the shop via SECURITY DEFINER functions; tenants/devices/sessions are RLS-enabled but not FORCE'd so those functions can run before a tenant context exists | migration 4 |
 
 ## Next step
-1. Merge #18 once green; retarget #19 to `main`; fix anything CI finds; merge.
-2. Owner: submit the new WhatsApp templates in Meta (list in `docs/WHATSAPP.md`).
-3. Next features: Urdu bitmap receipts, attendance device, Bluetooth printing in the recovery app.
+1. Owner: submit the new WhatsApp templates in Meta (list in `docs/WHATSAPP.md`).
+2. Next features: Urdu bitmap receipts, attendance device, Bluetooth printing in the recovery app.
