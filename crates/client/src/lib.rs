@@ -13,8 +13,9 @@ use std::sync::{Mutex, MutexGuard};
 
 use npi_core::schedule::Frequency;
 use npi_core::sync::{
-    BillData, BillLine, CustomerData, InstallmentPaymentData, InstallmentSaleData, MAX_PUSH,
-    MarkupData, Mutation, PaymentData, PushItem,
+    BillData, BillLine, CustomerData, DayCloseData, ExpenseData, HandoverData,
+    InstallmentPaymentData, InstallmentSaleData, MAX_PUSH, MarkupData, Mutation, PaymentData,
+    PushItem, ReturnData, WriteOffData,
 };
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
@@ -243,6 +244,112 @@ impl Client {
             amount,
         }))?;
         Ok(payment_id)
+    }
+
+    pub fn record_return(
+        &self,
+        customer_id: Option<Uuid>,
+        amount: i64,
+        refund_cash: bool,
+        reason: &str,
+    ) -> ClientResult<Uuid> {
+        let return_id = Uuid::now_v7();
+        self.record(Mutation::SalesReturn(ReturnData {
+            return_id,
+            customer_id,
+            amount,
+            refund_cash,
+            reason: reason.trim().to_owned(),
+        }))?;
+        Ok(return_id)
+    }
+
+    pub fn record_write_off(
+        &self,
+        customer_id: Uuid,
+        amount: i64,
+        reason: &str,
+    ) -> ClientResult<Uuid> {
+        let write_off_id = Uuid::now_v7();
+        self.record(Mutation::WriteOff(WriteOffData {
+            write_off_id,
+            customer_id,
+            amount,
+            reason: reason.trim().to_owned(),
+        }))?;
+        Ok(write_off_id)
+    }
+
+    pub fn record_expense(
+        &self,
+        category: &str,
+        amount: i64,
+        note: Option<String>,
+    ) -> ClientResult<Uuid> {
+        let expense_id = Uuid::now_v7();
+        self.record(Mutation::Expense(ExpenseData {
+            expense_id,
+            category: category.trim().to_owned(),
+            amount,
+            note: note.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()),
+        }))?;
+        Ok(expense_id)
+    }
+
+    pub fn record_handover(&self, agent_id: Uuid, counted: i64) -> ClientResult<Uuid> {
+        let handover_id = Uuid::now_v7();
+        self.record(Mutation::AgentHandover(HandoverData {
+            handover_id,
+            agent_id,
+            counted,
+        }))?;
+        Ok(handover_id)
+    }
+
+    pub fn record_day_close(
+        &self,
+        business_date: Date,
+        counted_cash: i64,
+        note: Option<String>,
+    ) -> ClientResult<Uuid> {
+        let close_id = Uuid::now_v7();
+        self.record(Mutation::DayClose(DayCloseData {
+            close_id,
+            business_date,
+            counted_cash,
+            note,
+        }))?;
+        Ok(close_id)
+    }
+
+    pub fn bill(&self, bill_id: Uuid) -> ClientResult<Option<(BillData, Option<String>)>> {
+        self.store()?.bill(bill_id)
+    }
+
+    pub fn count_print(&self, id: Uuid) -> ClientResult<u32> {
+        self.store()?.count_print(id)
+    }
+
+    pub fn get_setting(&self, key: &str) -> ClientResult<Option<String>> {
+        self.store()?.get_setting(key)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> ClientResult<()> {
+        self.store()?.set_setting(key, value)
+    }
+
+    /// Online-only read (reports, settings).
+    pub async fn get_json(&self, path: &str) -> ClientResult<serde_json::Value> {
+        self.api.get_json(path).await
+    }
+
+    /// Online-only write (settings).
+    pub async fn put_json(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+    ) -> ClientResult<serde_json::Value> {
+        self.api.put_json(path, body).await
     }
 
     // ------------------------------------------------------------ sync
