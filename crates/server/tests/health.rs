@@ -1,3 +1,6 @@
+// Test helpers may panic on unexpected states; that is a test failure.
+#![allow(clippy::unwrap_used)]
+
 use std::time::Duration;
 
 use axum::{
