@@ -53,6 +53,8 @@ pub struct AppState {
     pub db: PgPool,
     pub changes: broadcast::Sender<ChangeHint>,
     pub webhook: WebhookConfig,
+    /// `NPI_ADMIN_TOKEN` (at least 32 characters) enables `/v1/admin/*`.
+    pub admin_token: Option<String>,
 }
 
 impl AppState {
@@ -62,6 +64,9 @@ impl AppState {
             db,
             changes,
             webhook: WebhookConfig::from_env(),
+            admin_token: std::env::var("NPI_ADMIN_TOKEN")
+                .ok()
+                .filter(|t| t.len() >= 32),
         }
     }
 
@@ -111,6 +116,23 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/orders/{id}/status",
             post(routes::notifications::set_order_status),
+        )
+        .route(
+            "/staff",
+            get(routes::staff::list).post(routes::staff::create),
+        )
+        .route("/staff/{id}/password", post(routes::staff::reset_password))
+        .route("/staff/{id}/active", post(routes::staff::set_active))
+        .route("/me/password", post(routes::staff::change_own_password))
+        .route("/devices", get(routes::staff::devices))
+        .route("/devices/{id}/revoke", post(routes::staff::revoke_device))
+        .route(
+            "/admin/shops",
+            get(routes::admin::list).post(routes::admin::create),
+        )
+        .route(
+            "/admin/shops/{code}",
+            axum::routing::put(routes::admin::update),
         )
         .route("/customer/code", post(customer::request_code))
         .route("/customer/login", post(customer::login))

@@ -18,6 +18,10 @@ pub enum ApiError {
     Forbidden,
     #[error("device has been revoked")]
     DeviceRevoked,
+    #[error("this shop's account is suspended")]
+    ShopSuspended,
+    #[error("plan limit reached: {0}")]
+    LimitReached(String),
     #[error("not found")]
     NotFound,
     #[error("invalid request: {0}")]
@@ -41,6 +45,8 @@ impl ApiError {
             ApiError::Unauthorized => "unauthorized",
             ApiError::Forbidden => "forbidden",
             ApiError::DeviceRevoked => "device_revoked",
+            ApiError::ShopSuspended => "shop_suspended",
+            ApiError::LimitReached(_) => "limit_reached",
             ApiError::NotFound => "not_found",
             ApiError::BadRequest(_) => "bad_request",
             ApiError::Conflict(_) => "conflict",
@@ -51,7 +57,10 @@ impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
             ApiError::InvalidCredentials | ApiError::Unauthorized => StatusCode::UNAUTHORIZED,
-            ApiError::Forbidden | ApiError::DeviceRevoked => StatusCode::FORBIDDEN,
+            ApiError::Forbidden
+            | ApiError::DeviceRevoked
+            | ApiError::ShopSuspended
+            | ApiError::LimitReached(_) => StatusCode::FORBIDDEN,
             ApiError::NotFound => StatusCode::NOT_FOUND,
             ApiError::BadRequest(_) => StatusCode::BAD_REQUEST,
             ApiError::Conflict(_) => StatusCode::CONFLICT,

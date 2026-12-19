@@ -343,6 +343,18 @@ impl Client {
         self.api.get_json(path).await
     }
 
+    /// Online-only call (staff, devices, orders, notifications).
+    pub async fn request_json(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> ClientResult<serde_json::Value> {
+        let method = reqwest::Method::from_bytes(method.as_bytes())
+            .map_err(|_| ClientError::Invalid("bad method".into()))?;
+        self.api.request_json(method, path, body).await
+    }
+
     /// Online-only write (settings).
     pub async fn put_json(
         &self,

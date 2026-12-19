@@ -279,6 +279,14 @@ pub async fn login(
     }
     let role = Role::parse(&user.role)
         .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("unknown role {}", user.role)))?;
+    let suspended: bool =
+        sqlx::query_scalar("SELECT suspended_at IS NOT NULL FROM tenants WHERE id = $1")
+            .bind(user.tenant_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if suspended {
+        return Err(ApiError::ShopSuspended);
+    }
 
     sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1")
         .bind(user.user_id)
@@ -344,6 +352,18 @@ async fn register_device(
             Some((_, Some(_))) => return Err(ApiError::DeviceRevoked),
             Some((prefix, None)) => prefix,
             None => {
+                let (active, limit): (i64, i32) = sqlx::query_as(
+                    "SELECT (SELECT count(*) FROM devices WHERE revoked_at IS NULL), max_devices
+                       FROM tenants WHERE id = $1",
+                )
+                .bind(tenant_id)
+                .fetch_one(&mut **tx)
+                .await?;
+                if active >= i64::from(limit) {
+                    return Err(ApiError::LimitReached(format!(
+                        "{limit} devices; revoke an old device or upgrade the plan"
+                    )));
+                }
                 // Serialise prefix assignment within the tenant.
                 sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1::text))")
                     .bind(tenant_id)

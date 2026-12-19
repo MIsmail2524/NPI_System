@@ -145,4 +145,37 @@ export const api = {
   setPrinter: (printer: string) => invoke<void>("set_printer", { printer }),
   receiptPreview: (billId: string) => invoke<string[]>("receipt_preview", { billId }),
   printReceipt: (billId: string) => invoke<void>("print_receipt", { billId }),
+  online: <T,>(method: "GET" | "POST" | "PUT", path: string, body?: unknown) =>
+    invoke<T>("online", { method, path, body: body ?? null }),
+};
+
+export type StaffMember = { id: string; name: string; phone: string | null; role: string; active: boolean };
+export type Device = {
+  id: string;
+  name: string;
+  bill_prefix: string;
+  last_user: string | null;
+  last_seen_at: string | null;
+  revoked: boolean;
+};
+export type Order = {
+  id: string;
+  number: number;
+  customer_name: string;
+  channel: string;
+  status: string;
+  note: string | null;
+  created_at: string;
+  lines: { description: string; quantity: number; unit: string }[];
+};
+export type Recipient = { event: string; phone: string; label: string };
+export type MessageLog = {
+  id: string;
+  event: string;
+  recipient: string;
+  template: string;
+  status: string;
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
 };
