@@ -20,7 +20,7 @@ void main() {
       Api('http://localhost', MemoryTokenStore()),
     );
     await tester.pumpWidget(App(recovery: recovery));
-    expect(find.text('NPI Recovery'), findsOneWidget);
+    expect(find.text('RetailOS Recovery'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
   });
 }

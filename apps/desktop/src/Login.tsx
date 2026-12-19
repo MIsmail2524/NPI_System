@@ -24,7 +24,7 @@ export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   return (
     <main className="login">
       <form onSubmit={submit} className="card" aria-labelledby="login-title">
-        <h1 id="login-title">NPI System</h1>
+        <h1 id="login-title">RetailOS</h1>
         <label>
           Shop code
           <input autoFocus required value={shopCode} onChange={(e) => setShopCode(e.target.value)} />

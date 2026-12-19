@@ -64,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             const SizedBox(height: 48),
             Text(
-              'NPI Recovery',
+              'RetailOS Recovery',
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 24),

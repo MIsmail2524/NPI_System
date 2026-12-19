@@ -33,7 +33,7 @@ class App extends StatelessWidget {
   const App({super.key, required this.recovery});
 
   final Recovery recovery;
-  static const title = 'NPI Recovery';
+  static const title = 'RetailOS Recovery';
 
   @override
   Widget build(BuildContext context) {
