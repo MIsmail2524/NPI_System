@@ -59,5 +59,6 @@ CREATE TABLE tasks (
 CREATE INDEX tasks_due ON tasks (tenant_id, due_date) WHERE done_at IS NULL;
 
 SELECT enable_tenant_rls(t) FROM unnest(ARRAY['campaigns', 'tasks']::regclass[]) AS t;
-GRANT SELECT, INSERT ON campaigns TO npi_app;
+-- UPDATE: the queued count is written after the messages are queued.
+GRANT SELECT, INSERT, UPDATE ON campaigns TO npi_app;
 GRANT SELECT, INSERT, UPDATE ON tasks TO npi_app;
