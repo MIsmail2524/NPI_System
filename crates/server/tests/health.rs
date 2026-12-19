@@ -24,7 +24,7 @@ async fn get_health(state: AppState) -> (StatusCode, serde_json::Value) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn health_is_ok_when_database_is_reachable(db: PgPool) {
-    let (status, body) = get_health(AppState { db }).await;
+    let (status, body) = get_health(AppState::new(db)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
     assert_eq!(body["database"], "ok");
@@ -38,7 +38,7 @@ async fn health_is_degraded_when_database_is_unreachable() {
         .acquire_timeout(Duration::from_millis(500))
         .connect_lazy("postgres://nobody:nothing@127.0.0.1:1/none")
         .unwrap();
-    let (status, body) = get_health(AppState { db }).await;
+    let (status, body) = get_health(AppState::new(db)).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["status"], "degraded");
     assert_eq!(body["database"], "unreachable");
