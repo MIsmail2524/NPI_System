@@ -1,13 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
-void main() {
-  runApp(const App());
+import 'src/api.dart';
+import 'src/screens.dart';
+import 'src/secure_tokens.dart';
+
+/// API address, set at build time: --dart-define=NPI_API_URL=https://...
+const apiUrl = String.fromEnvironment(
+  'NPI_API_URL',
+  defaultValue: 'http://10.0.2.2:8080',
+);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final api = CustomerApi(apiUrl, SecureTokenStore());
+  runApp(App(api: api, signedIn: await api.signedIn));
 }
 
-/// Root widget. Real screens arrive in later phases (see docs/plan/ROADMAP.md).
 class App extends StatelessWidget {
-  const App({super.key});
+  const App({super.key, required this.api, required this.signedIn});
 
+  final CustomerApi api;
+  final bool signedIn;
   static const title = 'NPI Customer';
 
   @override
@@ -19,18 +32,7 @@ class App extends StatelessWidget {
         colorSchemeSeed: const Color(0xFF1F6F5C),
         brightness: Brightness.dark,
       ),
-      home: const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, style: TextStyle(fontSize: 24)),
-              SizedBox(height: 8),
-              Text('Customer statements and orders'),
-            ],
-          ),
-        ),
-      ),
+      home: signedIn ? HomeScreen(api: api) : SignInScreen(api: api),
     );
   }
 }

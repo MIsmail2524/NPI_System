@@ -1,10 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:npi_customer/main.dart';
+import 'package:npi_customer/src/api.dart';
 
 void main() {
-  testWidgets('shows the app title', (tester) async {
-    await tester.pumpWidget(const App());
-    expect(find.text(App.title), findsOneWidget);
+  testWidgets('signed-out users see the sign-in screen', (tester) async {
+    await tester.pumpWidget(
+      App(
+        api: CustomerApi('http://localhost', MemoryTokenStore()),
+        signedIn: false,
+      ),
+    );
+    expect(find.text('My account'), findsOneWidget);
+    expect(find.text('Send code'), findsOneWidget);
   });
 }
