@@ -20,6 +20,7 @@ pub enum Mutation {
     InstallmentSale(InstallmentSaleData),
     InstallmentPayment(InstallmentPaymentData),
     Bill(BillData),
+    Visit(VisitData),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,6 +69,72 @@ pub struct InstallmentPaymentData {
     pub plan_id: Uuid,
     pub payment_id: Uuid,
     pub amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VisitOutcome {
+    Paid,
+    Partial,
+    Promise,
+    NotHome,
+    Refused,
+    Shifted,
+}
+
+impl VisitOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            VisitOutcome::Paid => "paid",
+            VisitOutcome::Partial => "partial",
+            VisitOutcome::Promise => "promise",
+            VisitOutcome::NotHome => "not_home",
+            VisitOutcome::Refused => "refused",
+            VisitOutcome::Shifted => "shifted",
+        }
+    }
+}
+
+/// A recovery agent's visit to a customer. Money collected on the visit is a
+/// separate `payment` mutation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VisitData {
+    pub visit_id: Uuid,
+    pub customer_id: Uuid,
+    pub outcome: VisitOutcome,
+    /// Required for `promise`.
+    pub promise_date: Option<Date>,
+    /// Paisa promised.
+    pub promise_amount: Option<i64>,
+    pub note: Option<String>,
+    /// GPS position in microdegrees (degrees × 1,000,000); no floating point.
+    pub latitude_e6: Option<i32>,
+    pub longitude_e6: Option<i32>,
+    pub accuracy_m: Option<u32>,
+}
+
+impl VisitData {
+    pub fn validate(&self) -> CoreResult<()> {
+        if self.outcome == VisitOutcome::Promise && self.promise_date.is_none() {
+            return Err(CoreError::Invalid("a promise needs a date"));
+        }
+        if self.promise_amount.is_some_and(|a| a <= 0) {
+            return Err(CoreError::NonPositiveAmount);
+        }
+        if self.note.as_ref().is_some_and(|n| n.chars().count() > 500) {
+            return Err(CoreError::Invalid("note is too long"));
+        }
+        match (self.latitude_e6, self.longitude_e6) {
+            (None, None) => Ok(()),
+            (Some(lat), Some(lng))
+                if (-90_000_000..=90_000_000).contains(&lat)
+                    && (-180_000_000..=180_000_000).contains(&lng) =>
+            {
+                Ok(())
+            }
+            _ => Err(CoreError::Invalid("invalid GPS position")),
+        }
+    }
 }
 
 /// A bill from the counter: cash, credit or partly paid.
@@ -162,6 +229,7 @@ impl Mutation {
             Mutation::InstallmentSale(s) => Some(s.customer_id),
             Mutation::InstallmentPayment(_) => None,
             Mutation::Bill(b) => b.customer_id,
+            Mutation::Visit(v) => Some(v.customer_id),
         }
     }
 
@@ -173,6 +241,7 @@ impl Mutation {
             Mutation::InstallmentSale(s) => s.plan_id,
             Mutation::InstallmentPayment(p) => p.payment_id,
             Mutation::Bill(b) => b.bill_id,
+            Mutation::Visit(v) => v.visit_id,
         }
     }
 
@@ -181,6 +250,10 @@ impl Mutation {
     pub fn receivable_delta(&self) -> CoreResult<Paisa> {
         match self {
             Mutation::CustomerUpsert(_) => Ok(Paisa::ZERO),
+            Mutation::Visit(v) => {
+                v.validate()?;
+                Ok(Paisa::ZERO)
+            }
             Mutation::Payment(PaymentData { amount, .. })
             | Mutation::InstallmentPayment(InstallmentPaymentData { amount, .. }) => {
                 if *amount <= 0 {
@@ -259,6 +332,10 @@ pub struct Change {
     pub device_id: Option<Uuid>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// Effect on what the customer owes (paisa), computed by the server.
+    /// Lets clients show balances without re-implementing money rules.
+    #[serde(default)]
+    pub delta: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -357,6 +434,63 @@ mod tests {
             amount: 0,
         });
         assert!(bad.receivable_delta().is_err());
+    }
+
+    #[test]
+    fn visit_validation() {
+        let visit = VisitData {
+            visit_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            outcome: VisitOutcome::Promise,
+            promise_date: None,
+            promise_amount: Some(1_000),
+            note: None,
+            latitude_e6: Some(24_860_734),
+            longitude_e6: Some(67_001_137),
+            accuracy_m: Some(15),
+        };
+        assert!(visit.validate().is_err());
+        let ok = VisitData {
+            promise_date: Some(Date::MIN),
+            ..visit.clone()
+        };
+        assert!(ok.validate().is_ok());
+        assert_eq!(
+            Mutation::Visit(ok.clone()).receivable_delta().unwrap(),
+            Paisa::ZERO
+        );
+        assert!(
+            VisitData {
+                latitude_e6: Some(91_000_000),
+                ..ok.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            VisitData {
+                longitude_e6: None,
+                ..ok.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            VisitData {
+                promise_amount: Some(0),
+                ..ok.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            VisitData {
+                note: Some("x".repeat(501)),
+                ..ok
+            }
+            .validate()
+            .is_err()
+        );
     }
 
     #[test]
