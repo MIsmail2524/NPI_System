@@ -119,6 +119,12 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Android build compiles
+        run: flutter build apk --debug
 
   secrets:
     name: Secret scan
