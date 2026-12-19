@@ -152,6 +152,67 @@ impl BillData {
     }
 }
 
+impl Mutation {
+    /// Customer this mutation concerns, when it is in the payload. (An
+    /// installment payment names only its plan.)
+    pub fn customer_id(&self) -> Option<Uuid> {
+        match self {
+            Mutation::CustomerUpsert(c) => Some(c.id),
+            Mutation::Payment(p) => Some(p.customer_id),
+            Mutation::InstallmentSale(s) => Some(s.customer_id),
+            Mutation::InstallmentPayment(_) => None,
+            Mutation::Bill(b) => b.customer_id,
+        }
+    }
+
+    /// Id of the record this mutation creates or updates.
+    pub fn record_id(&self) -> Uuid {
+        match self {
+            Mutation::CustomerUpsert(c) => c.id,
+            Mutation::Payment(p) => p.payment_id,
+            Mutation::InstallmentSale(s) => s.plan_id,
+            Mutation::InstallmentPayment(p) => p.payment_id,
+            Mutation::Bill(b) => b.bill_id,
+        }
+    }
+
+    /// Change in what the customer owes (positive = owes more), computed with
+    /// the same rules the server posts to the ledger.
+    pub fn receivable_delta(&self) -> CoreResult<Paisa> {
+        match self {
+            Mutation::CustomerUpsert(_) => Ok(Paisa::ZERO),
+            Mutation::Payment(PaymentData { amount, .. })
+            | Mutation::InstallmentPayment(InstallmentPaymentData { amount, .. }) => {
+                if *amount <= 0 {
+                    return Err(CoreError::NonPositiveAmount);
+                }
+                Paisa::new(*amount).checked_neg()
+            }
+            Mutation::InstallmentSale(s) => {
+                let markup = match s.markup {
+                    MarkupData::Percent(bps) => {
+                        crate::schedule::Markup::Percent(crate::money::Bps(bps))
+                    }
+                    MarkupData::Fixed(amount) => crate::schedule::Markup::Fixed(Paisa::new(amount)),
+                };
+                let terms = crate::schedule::PlanTerms {
+                    cash_price: Paisa::new(s.cash_price),
+                    markup,
+                    advance: Paisa::new(s.advance),
+                };
+                Ok(terms.amounts()?.financed)
+            }
+            Mutation::Bill(b) => {
+                if b.customer_id.is_none() {
+                    return Ok(Paisa::ZERO);
+                }
+                let sale = b.to_sale()?;
+                sale.net()?.checked_sub(sale.paid_now)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PushItem {
     /// Client-generated (UUIDv7); replaying the same key is a no-op.
@@ -257,6 +318,45 @@ mod tests {
         let mut blank = line(1, 10);
         blank.description = "  ".into();
         assert!(bill(vec![blank], 0, 0).gross().is_err());
+    }
+
+    #[test]
+    fn receivable_deltas_match_posting_rules() {
+        let b = bill(vec![line(2, 1_500)], 100, 1_000);
+        assert_eq!(
+            Mutation::Bill(b).receivable_delta().unwrap(),
+            Paisa::new(1_900)
+        );
+        let mut cash = bill(vec![line(1, 500)], 0, 500);
+        cash.customer_id = None;
+        assert_eq!(
+            Mutation::Bill(cash).receivable_delta().unwrap(),
+            Paisa::ZERO
+        );
+        let pay = Mutation::Payment(PaymentData {
+            payment_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            amount: 700,
+        });
+        assert_eq!(pay.receivable_delta().unwrap(), Paisa::new(-700));
+        let sale = Mutation::InstallmentSale(InstallmentSaleData {
+            plan_id: Uuid::nil(),
+            sale_entry_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            cash_price: 5_000_000,
+            markup: MarkupData::Percent(2_000),
+            advance: 1_000_000,
+            installments: 10,
+            frequency: Frequency::Monthly,
+            first_due: Date::MIN,
+        });
+        assert_eq!(sale.receivable_delta().unwrap(), Paisa::new(5_000_000));
+        let bad = Mutation::Payment(PaymentData {
+            payment_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            amount: 0,
+        });
+        assert!(bad.receivable_delta().is_err());
     }
 
     #[test]
