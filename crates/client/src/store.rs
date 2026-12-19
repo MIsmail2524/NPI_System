@@ -7,7 +7,9 @@
 use std::path::Path;
 
 use npi_core::Paisa;
-use npi_core::sync::{Change, CustomerData, ItemStatus, Mutation, PushItem, PushResult};
+use npi_core::sync::{
+    Change, CustomerData, ItemStatus, Mutation, ProductData, PushItem, PushResult, SupplierData,
+};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -85,6 +87,51 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 ";
 
+const SCHEMA_V2: &str = r"
+ALTER TABLE customers ADD COLUMN code TEXT;
+CREATE INDEX IF NOT EXISTS customers_code ON customers (code);
+
+CREATE TABLE IF NOT EXISTS products (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    code            TEXT,
+    category        TEXT,
+    base_unit       TEXT NOT NULL,
+    retail_price    INTEGER NOT NULL,
+    wholesale_price INTEGER,
+    cost_price      INTEGER,
+    pack_units      TEXT NOT NULL DEFAULT '[]',
+    active          INTEGER NOT NULL DEFAULT 1,
+    -- Base units on hand, from confirmed + pending movements.
+    stock           INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS products_code ON products (code);
+CREATE TABLE IF NOT EXISTS product_barcodes (
+    barcode    TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS products_fts USING fts5(
+    name, code, category, content = 'products', content_rowid = 'rowid',
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS products_ai AFTER INSERT ON products BEGIN
+    INSERT INTO products_fts (rowid, name, code, category) VALUES (new.rowid, new.name, new.code, new.category);
+END;
+CREATE TRIGGER IF NOT EXISTS products_au AFTER UPDATE OF name, code, category ON products BEGIN
+    INSERT INTO products_fts (products_fts, rowid, name, code, category)
+    VALUES ('delete', old.rowid, old.name, old.code, old.category);
+    INSERT INTO products_fts (rowid, name, code, category) VALUES (new.rowid, new.name, new.code, new.category);
+END;
+
+CREATE TABLE IF NOT EXISTS suppliers (
+    id      TEXT PRIMARY KEY,
+    name    TEXT NOT NULL,
+    phone   TEXT,
+    address TEXT,
+    code    TEXT
+);
+";
+
 const CURSOR: &str = "sync_cursor";
 const BILL_PREFIX: &str = "bill_prefix";
 const BILL_COUNTER: &str = "bill_counter";
@@ -97,6 +144,29 @@ pub struct CustomerRow {
     pub area: Option<String>,
     /// Paisa the customer owes (negative = advance/credit).
     pub balance: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductRow {
+    pub id: Uuid,
+    pub name: String,
+    pub code: Option<String>,
+    pub category: Option<String>,
+    pub base_unit: String,
+    pub retail_price: i64,
+    pub wholesale_price: Option<i64>,
+    pub cost_price: Option<i64>,
+    pub pack_units: Vec<npi_core::sync::PackUnitData>,
+    pub active: bool,
+    pub stock: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SupplierRow {
+    pub id: Uuid,
+    pub name: String,
+    pub phone: Option<String>,
+    pub code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +207,12 @@ fn kind_of(mutation: &Mutation) -> &'static str {
         Mutation::DayClose(_) => "day_close",
         Mutation::OpeningBalance(_) => "opening_balance",
         Mutation::Order(_) => "order",
+        Mutation::ProductUpsert(_) => "product",
+        Mutation::SupplierUpsert(_) => "supplier",
+        Mutation::Purchase(_) => "purchase",
+        Mutation::SupplierPayment(_) => "supplier_payment",
+        Mutation::StockAdjustment(_) => "stock_adjustment",
+        Mutation::SupplierOpeningBalance(_) => "supplier_opening_balance",
     }
 }
 
@@ -160,6 +236,12 @@ impl Store {
 
     fn init(conn: Connection) -> ClientResult<Self> {
         conn.execute_batch(SCHEMA)?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version < 2 {
+            // v2: catalog, stock, suppliers, customer numbers.
+            conn.execute_batch(SCHEMA_V2)?;
+            conn.execute_batch("PRAGMA user_version = 2")?;
+        }
         Ok(Self { conn })
     }
 
@@ -221,12 +303,12 @@ impl Store {
 
     fn upsert_customer(tx: &Connection, c: &CustomerData) -> ClientResult<()> {
         tx.execute(
-            "INSERT INTO customers (id, name, phone, cnic, address, area, assigned_agent_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO customers (id, name, phone, cnic, address, area, assigned_agent_id, code)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT (id) DO UPDATE SET
                  name = excluded.name, phone = excluded.phone, cnic = excluded.cnic,
                  address = excluded.address, area = excluded.area,
-                 assigned_agent_id = excluded.assigned_agent_id",
+                 assigned_agent_id = excluded.assigned_agent_id, code = excluded.code",
             params![
                 c.id.to_string(),
                 c.name.trim(),
@@ -235,8 +317,171 @@ impl Store {
                 c.address,
                 c.area,
                 c.assigned_agent_id.map(|a| a.to_string()),
+                c.code,
             ],
         )?;
+        Ok(())
+    }
+
+    fn upsert_product(tx: &Connection, p: &ProductData) -> ClientResult<()> {
+        tx.execute(
+            "INSERT INTO products (id, name, code, category, base_unit, retail_price, wholesale_price,
+                                   cost_price, pack_units, active)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT (id) DO UPDATE SET
+                 name = excluded.name, code = excluded.code, category = excluded.category,
+                 base_unit = excluded.base_unit, retail_price = excluded.retail_price,
+                 wholesale_price = excluded.wholesale_price, cost_price = excluded.cost_price,
+                 pack_units = excluded.pack_units, active = excluded.active",
+            params![
+                p.id.to_string(),
+                p.name.trim(),
+                p.code,
+                p.category,
+                p.base_unit,
+                p.retail_price,
+                p.wholesale_price,
+                p.cost_price,
+                serde_json::to_string(&p.pack_units)?,
+                p.active,
+            ],
+        )?;
+        tx.execute(
+            "DELETE FROM product_barcodes WHERE product_id = ?1",
+            params![p.id.to_string()],
+        )?;
+        for barcode in &p.barcodes {
+            tx.execute(
+                "INSERT INTO product_barcodes (barcode, product_id) VALUES (?1, ?2)
+                 ON CONFLICT (barcode) DO UPDATE SET product_id = excluded.product_id",
+                params![barcode.trim(), p.id.to_string()],
+            )?;
+        }
+        Ok(())
+    }
+
+    fn upsert_supplier(tx: &Connection, s: &SupplierData) -> ClientResult<()> {
+        tx.execute(
+            "INSERT INTO suppliers (id, name, phone, address, code) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name, phone = excluded.phone,
+                 address = excluded.address, code = excluded.code",
+            params![s.id.to_string(), s.name.trim(), s.phone, s.address, s.code],
+        )?;
+        Ok(())
+    }
+
+    const PRODUCT_COLUMNS: &str = "p.id, p.name, p.code, p.category, p.base_unit, p.retail_price,
+        p.wholesale_price, p.cost_price, p.pack_units, p.active, p.stock";
+
+    fn product_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(String, ProductRow)> {
+        let units: String = r.get(8)?;
+        Ok((
+            r.get::<_, String>(0)?,
+            ProductRow {
+                id: Uuid::nil(),
+                name: r.get(1)?,
+                code: r.get(2)?,
+                category: r.get(3)?,
+                base_unit: r.get(4)?,
+                retail_price: r.get(5)?,
+                wholesale_price: r.get(6)?,
+                cost_price: r.get(7)?,
+                pack_units: serde_json::from_str(&units).unwrap_or_default(),
+                active: r.get(9)?,
+                stock: r.get(10)?,
+            },
+        ))
+    }
+
+    fn finish_products(rows: Vec<(String, ProductRow)>) -> ClientResult<Vec<ProductRow>> {
+        rows.into_iter()
+            .map(|(id, mut p)| {
+                p.id = parse_uuid(&id)?;
+                Ok(p)
+            })
+            .collect()
+    }
+
+    /// Search active products by name, code or category (prefix per word).
+    pub fn search_products(&self, query: &str, limit: u32) -> ClientResult<Vec<ProductRow>> {
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .map(|t| {
+                t.chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .collect::<String>()
+            })
+            .filter(|t| !t.is_empty())
+            .map(|t| format!("\"{t}\"*"))
+            .collect();
+        let rows = if terms.is_empty() {
+            let mut stmt = self.conn.prepare_cached(&format!(
+                "SELECT {} FROM products p WHERE p.active ORDER BY p.name LIMIT ?1",
+                Self::PRODUCT_COLUMNS
+            ))?;
+            stmt.query_map(params![limit], Self::product_from_row)?
+                .collect::<Result<Vec<_>, _>>()?
+        } else {
+            let mut stmt = self.conn.prepare_cached(&format!(
+                "SELECT {} FROM products_fts f JOIN products p ON p.rowid = f.rowid
+                  WHERE products_fts MATCH ?1 AND p.active ORDER BY rank LIMIT ?2",
+                Self::PRODUCT_COLUMNS
+            ))?;
+            stmt.query_map(params![terms.join(" "), limit], Self::product_from_row)?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        Self::finish_products(rows)
+    }
+
+    /// Exact barcode, then exact item code.
+    pub fn product_by_code(&self, code: &str) -> ClientResult<Option<ProductRow>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {} FROM products p
+              WHERE p.id = (SELECT product_id FROM product_barcodes WHERE barcode = ?1)
+                 OR p.code = ?1
+              ORDER BY (p.id = (SELECT product_id FROM product_barcodes WHERE barcode = ?1)) DESC
+              LIMIT 1",
+            Self::PRODUCT_COLUMNS
+        ))?;
+        let rows = stmt
+            .query_map(params![code], Self::product_from_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self::finish_products(rows)?.into_iter().next())
+    }
+
+    pub fn suppliers(&self) -> ClientResult<Vec<SupplierRow>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT id, name, phone, code FROM suppliers ORDER BY name")?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(id, name, phone, code)| {
+                Ok(SupplierRow {
+                    id: parse_uuid(&id)?,
+                    name,
+                    phone,
+                    code,
+                })
+            })
+            .collect()
+    }
+
+    fn apply_stock(tx: &Connection, mutation: &Mutation, sign: i64) -> ClientResult<()> {
+        for (product, qty) in mutation.stock_effects()? {
+            tx.execute(
+                "UPDATE products SET stock = stock + ?2 WHERE id = ?1",
+                params![product.to_string(), qty * sign],
+            )?;
+        }
         Ok(())
     }
 
@@ -365,19 +610,22 @@ impl Store {
                 params![customer, delta],
             )?;
         }
+        Self::apply_stock(tx, mutation, 1)?;
         Ok(true)
     }
 
     /// Undo a local event the server rejected.
     fn remove_event(tx: &Transaction<'_>, id: Uuid) -> ClientResult<()> {
-        let row: Option<(Option<String>, i64)> = tx
+        let row: Option<(Option<String>, i64, String)> = tx
             .query_row(
-                "SELECT customer_id, delta FROM events WHERE id = ?1 AND seq IS NULL",
+                "SELECT customer_id, delta, mutation FROM events WHERE id = ?1 AND seq IS NULL",
                 params![id.to_string()],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        if let Some((customer, delta)) = row {
+        if let Some((customer, delta, mutation)) = row {
+            let mutation: Mutation = serde_json::from_str(&mutation)?;
+            Self::apply_stock(tx, &mutation, -1)?;
             if let Some(customer) = customer {
                 tx.execute(
                     "UPDATE customers SET balance = balance - ?2 WHERE id = ?1",
@@ -431,6 +679,8 @@ impl Store {
         let tx = self.conn.transaction()?;
         match &item.mutation {
             Mutation::CustomerUpsert(c) => Self::upsert_customer(&tx, c)?,
+            Mutation::ProductUpsert(p) => Self::upsert_product(&tx, p)?,
+            Mutation::SupplierUpsert(s) => Self::upsert_supplier(&tx, s)?,
             other => {
                 if let Some(customer) = other.customer_id() {
                     let known: bool = tx.query_row(
@@ -499,7 +749,12 @@ impl Store {
                     if let Some(item) = items
                         .iter()
                         .find(|i| i.idempotency_key == result.idempotency_key)
-                        && !matches!(item.mutation, Mutation::CustomerUpsert(_))
+                        && !matches!(
+                            item.mutation,
+                            Mutation::CustomerUpsert(_)
+                                | Mutation::ProductUpsert(_)
+                                | Mutation::SupplierUpsert(_)
+                        )
                     {
                         Self::remove_event(&tx, item.mutation.record_id())?;
                     }
@@ -554,6 +809,8 @@ impl Store {
             let mutation: Mutation = serde_json::from_value(change.payload.clone())?;
             match &mutation {
                 Mutation::CustomerUpsert(c) => Self::upsert_customer(&tx, c)?,
+                Mutation::ProductUpsert(p) => Self::upsert_product(&tx, p)?,
+                Mutation::SupplierUpsert(s) => Self::upsert_supplier(&tx, s)?,
                 other => {
                     Self::insert_event(&tx, other, change.created_at, Some(change.seq))?;
                 }

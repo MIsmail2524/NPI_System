@@ -15,7 +15,11 @@ use npi_core::schedule::Frequency;
 use npi_core::sync::{
     BillData, BillLine, CustomerData, DayCloseData, ExpenseData, HandoverData,
     InstallmentPaymentData, InstallmentSaleData, MAX_PUSH, MarkupData, Mutation, PaymentData,
-    PushItem, ReturnData, WriteOffData,
+    PushItem, ReturnData, SupplierPaymentData, WriteOffData,
+};
+pub use npi_core::sync::{
+    PackUnitData, PaymentMethod, ProductData, PurchaseData, PurchaseLine, StockAdjustmentData,
+    SupplierData,
 };
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
@@ -23,7 +27,7 @@ use uuid::Uuid;
 
 pub use api::{Api, Session};
 pub use error::{ClientError, ClientResult};
-pub use store::{CustomerRow, RejectedItem, StatementLine, Store};
+pub use store::{CustomerRow, ProductRow, RejectedItem, StatementLine, Store, SupplierRow};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CustomerInput {
@@ -35,14 +39,30 @@ pub struct CustomerInput {
     pub address: Option<String>,
     pub area: Option<String>,
     pub assigned_agent_id: Option<Uuid>,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub phone2: Option<String>,
+    #[serde(default)]
+    pub city: Option<String>,
+    #[serde(default)]
+    pub allow_credit: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BillInput {
     pub customer_id: Option<Uuid>,
     pub lines: Vec<BillLine>,
     pub discount: i64,
+    /// Cash received now.
     pub paid_now: i64,
+    /// Card / bank / wallet received now.
+    #[serde(default)]
+    pub paid_bank: i64,
+    #[serde(default)]
+    pub walk_in_name: Option<String>,
+    #[serde(default)]
+    pub walk_in_phone: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -176,16 +196,30 @@ impl Client {
             address: clean(input.address),
             area: clean(input.area),
             assigned_agent_id: input.assigned_agent_id,
+            code: clean(input.code),
+            phone2: clean(input.phone2),
+            city: clean(input.city),
+            allow_credit: input.allow_credit,
         }))?;
         Ok(id)
     }
 
     pub fn record_payment(&self, customer_id: Uuid, amount: i64) -> ClientResult<Uuid> {
+        self.record_payment_by(customer_id, amount, PaymentMethod::Cash)
+    }
+
+    pub fn record_payment_by(
+        &self,
+        customer_id: Uuid,
+        amount: i64,
+        method: PaymentMethod,
+    ) -> ClientResult<Uuid> {
         let payment_id = Uuid::now_v7();
         self.record(Mutation::Payment(PaymentData {
             payment_id,
             customer_id,
             amount,
+            method,
         }))?;
         Ok(payment_id)
     }
@@ -200,6 +234,15 @@ impl Client {
             lines: input.lines,
             discount: input.discount,
             paid_now: input.paid_now,
+            paid_bank: input.paid_bank,
+            walk_in_name: input
+                .walk_in_name
+                .map(|n| n.trim().to_owned())
+                .filter(|n| !n.is_empty()),
+            walk_in_phone: input
+                .walk_in_phone
+                .as_deref()
+                .and_then(npi_core::sync::clean_phone),
         };
         // Validate before consuming a bill number.
         Mutation::Bill(data.clone()).receivable_delta()?;
@@ -242,6 +285,7 @@ impl Client {
             plan_id,
             payment_id,
             amount,
+            method: PaymentMethod::Cash,
         }))?;
         Ok(payment_id)
     }
@@ -341,6 +385,95 @@ impl Client {
     /// Online-only read (reports, settings).
     pub async fn get_json(&self, path: &str) -> ClientResult<serde_json::Value> {
         self.api.get_json(path).await
+    }
+
+    // ------------------------------------------------------------ catalog, stock, suppliers
+
+    /// Create or update a product (owner, manager). `None` id creates one.
+    pub fn save_product(&self, mut product: ProductData) -> ClientResult<Uuid> {
+        if product.id.is_nil() {
+            product.id = Uuid::now_v7();
+        }
+        product.name = product.name.trim().to_owned();
+        product.barcodes = product
+            .barcodes
+            .iter()
+            .map(|b| b.trim().to_owned())
+            .filter(|b| !b.is_empty())
+            .collect();
+        let id = product.id;
+        self.record(Mutation::ProductUpsert(product))?;
+        Ok(id)
+    }
+
+    pub fn search_products(&self, query: &str, limit: u32) -> ClientResult<Vec<ProductRow>> {
+        self.store()?.search_products(query, limit.clamp(1, 200))
+    }
+
+    /// Exact barcode or item-code match, for scanners.
+    pub fn product_by_code(&self, code: &str) -> ClientResult<Option<ProductRow>> {
+        self.store()?.product_by_code(code.trim())
+    }
+
+    pub fn save_supplier(&self, mut supplier: SupplierData) -> ClientResult<Uuid> {
+        if supplier.id.is_nil() {
+            supplier.id = Uuid::now_v7();
+        }
+        supplier.name = supplier.name.trim().to_owned();
+        supplier.phone = supplier
+            .phone
+            .as_deref()
+            .and_then(npi_core::sync::clean_phone);
+        let id = supplier.id;
+        self.record(Mutation::SupplierUpsert(supplier))?;
+        Ok(id)
+    }
+
+    pub fn suppliers(&self) -> ClientResult<Vec<SupplierRow>> {
+        self.store()?.suppliers()
+    }
+
+    pub fn record_purchase(&self, mut purchase: PurchaseData) -> ClientResult<Uuid> {
+        if purchase.purchase_id.is_nil() {
+            purchase.purchase_id = Uuid::now_v7();
+        }
+        let id = purchase.purchase_id;
+        self.record(Mutation::Purchase(purchase))?;
+        Ok(id)
+    }
+
+    pub fn record_supplier_payment(
+        &self,
+        supplier_id: Uuid,
+        amount: i64,
+        method: PaymentMethod,
+    ) -> ClientResult<Uuid> {
+        let payment_id = Uuid::now_v7();
+        self.record(Mutation::SupplierPayment(SupplierPaymentData {
+            payment_id,
+            supplier_id,
+            amount,
+            method,
+        }))?;
+        Ok(payment_id)
+    }
+
+    pub fn adjust_stock(
+        &self,
+        product_id: Uuid,
+        quantity: i64,
+        reason: &str,
+        note: Option<String>,
+    ) -> ClientResult<Uuid> {
+        let adjustment_id = Uuid::now_v7();
+        self.record(Mutation::StockAdjustment(StockAdjustmentData {
+            adjustment_id,
+            product_id,
+            quantity,
+            reason: reason.to_owned(),
+            note,
+        }))?;
+        Ok(adjustment_id)
     }
 
     /// Online-only call (staff, devices, orders, notifications).

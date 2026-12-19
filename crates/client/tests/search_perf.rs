@@ -24,6 +24,7 @@ fn search_100k_customers() {
             address: None,
             area: Some(areas[i % areas.len()].to_owned()),
             assigned_agent_id: None,
+            ..CustomerData::default()
         })
         .collect();
     store.import_customers(&customers).unwrap();
