@@ -84,12 +84,18 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
   const [cnic, setCnic] = useState("");
   const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
+  const [code, setCode] = useState("");
+  const [phone2, setPhone2] = useState("");
+  const [city, setCity] = useState("");
+  const [allowCredit, setAllowCredit] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
-      onSaved(await api.saveCustomer({ name, phone, cnic, area, address }));
+      onSaved(
+        await api.saveCustomer({ name, phone, cnic, area, address, code, phone2, city, allow_credit: allowCredit }),
+      );
     } catch (err) {
       setError(String(err));
     }
@@ -105,6 +111,22 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
       <label>
         Phone
         <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </label>
+      <label>
+        Customer number
+        <input value={code} onChange={(e) => setCode(e.target.value)} />
+      </label>
+      <label>
+        Second phone
+        <input inputMode="tel" value={phone2} onChange={(e) => setPhone2(e.target.value)} />
+      </label>
+      <label>
+        City
+        <input value={city} onChange={(e) => setCity(e.target.value)} />
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={allowCredit} onChange={(e) => setAllowCredit(e.target.checked)} /> Allow credit
+        (udhaar)
       </label>
       <label>
         CNIC
@@ -133,6 +155,7 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [lines, setLines] = useState<StatementLine[]>([]);
   const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<"cash" | "bank">("cash");
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -148,7 +171,7 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
       return;
     }
     try {
-      await api.recordPayment(id, paisa);
+      await api.recordPaymentBy(id, paisa, method);
       setAmount("");
       setMessage(`Received ${formatPaisa(paisa)}.`);
       onChanged();
@@ -168,6 +191,13 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
         <label>
           Receive payment (Rs)
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </label>
+        <label>
+          Method
+          <select value={method} onChange={(e) => setMethod(e.target.value as "cash" | "bank")}>
+            <option value="cash">Cash</option>
+            <option value="bank">Card / bank / JazzCash</option>
+          </select>
         </label>
         <button type="submit">Receive</button>
       </form>

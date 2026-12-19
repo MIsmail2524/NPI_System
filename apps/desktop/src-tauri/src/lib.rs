@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use npi_client::{
-    BillInput, Client, ClientError, CustomerInput, CustomerRow, InstallmentInput, RejectedItem,
-    StatementLine, Status, SyncReport,
+    BillInput, Client, ClientError, CustomerInput, CustomerRow, InstallmentInput, PaymentMethod,
+    ProductData, ProductRow, PurchaseData, RejectedItem, StatementLine, Status, SupplierData,
+    SupplierRow, SyncReport,
 };
 use npi_core::Paisa;
 use npi_core::money::Bps;
@@ -373,6 +374,73 @@ fn send_to_printer(printer: &str, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+fn record_payment_by(
+    client: State<'_, Shared>,
+    customer_id: Uuid,
+    amount: i64,
+    method: PaymentMethod,
+) -> Result<Uuid, String> {
+    client
+        .record_payment_by(customer_id, amount, method)
+        .map_err(msg)
+}
+
+#[tauri::command]
+fn search_products(client: State<'_, Shared>, query: String) -> Result<Vec<ProductRow>, String> {
+    client.search_products(&query, 50).map_err(msg)
+}
+
+#[tauri::command]
+fn product_by_code(client: State<'_, Shared>, code: String) -> Result<Option<ProductRow>, String> {
+    client.product_by_code(&code).map_err(msg)
+}
+
+#[tauri::command]
+fn save_product(client: State<'_, Shared>, product: ProductData) -> Result<Uuid, String> {
+    client.save_product(product).map_err(msg)
+}
+
+#[tauri::command]
+fn adjust_stock(
+    client: State<'_, Shared>,
+    product_id: Uuid,
+    quantity: i64,
+    reason: String,
+    note: Option<String>,
+) -> Result<Uuid, String> {
+    client
+        .adjust_stock(product_id, quantity, &reason, note)
+        .map_err(msg)
+}
+
+#[tauri::command]
+fn suppliers(client: State<'_, Shared>) -> Result<Vec<SupplierRow>, String> {
+    client.suppliers().map_err(msg)
+}
+
+#[tauri::command]
+fn save_supplier(client: State<'_, Shared>, supplier: SupplierData) -> Result<Uuid, String> {
+    client.save_supplier(supplier).map_err(msg)
+}
+
+#[tauri::command]
+fn record_purchase(client: State<'_, Shared>, purchase: PurchaseData) -> Result<Uuid, String> {
+    client.record_purchase(purchase).map_err(msg)
+}
+
+#[tauri::command]
+fn record_supplier_payment(
+    client: State<'_, Shared>,
+    supplier_id: Uuid,
+    amount: i64,
+    method: PaymentMethod,
+) -> Result<Uuid, String> {
+    client
+        .record_supplier_payment(supplier_id, amount, method)
+        .map_err(msg)
+}
+
 /// Online calls the UI may make, by path prefix. Everything else is refused.
 const ONLINE_PATHS: &[&str] = &[
     "/v1/staff",
@@ -462,6 +530,15 @@ pub fn run() {
             receipt_preview,
             print_receipt,
             online,
+            record_payment_by,
+            search_products,
+            product_by_code,
+            save_product,
+            adjust_stock,
+            suppliers,
+            save_supplier,
+            record_purchase,
+            record_supplier_payment,
         ])
         .run(tauri::generate_context!());
     if let Err(err) = result {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPaisa, parsePercent, parseRupees } from "./money";
+import { formatPaisa, parsePercent, parseRupees, rupeeText } from "./money";
 
 describe("parseRupees", () => {
   it("parses whole and fractional rupees exactly", () => {
@@ -40,5 +40,14 @@ describe("parsePercent", () => {
     expect(parsePercent("20")).toBe(2000);
     expect(parsePercent("2.5")).toBe(250);
     expect(parsePercent("abc")).toBeNull();
+  });
+});
+
+describe("rupeeText", () => {
+  it("formats for inputs and round-trips", () => {
+    expect(rupeeText(123450)).toBe("1234.50");
+    expect(rupeeText(5)).toBe("0.05");
+    expect(rupeeText(null)).toBe("");
+    for (const p of [0, 7, 99, 100, 123456789]) expect(parseRupees(rupeeText(p))).toBe(p);
   });
 });
