@@ -147,7 +147,7 @@ async fn agent_order_reaches_the_shop_on_whatsapp(db: PgPool) {
         .await
         .access_token;
     let o = order(c);
-    let r = push(&app, &agent, &[o.clone()]).await;
+    let r = push(&app, &agent, std::slice::from_ref(&o)).await;
     assert!(r.results[0].seq.is_some(), "{:?}", r.results);
     push(&app, &agent, &[o]).await; // retry: no second message
 
@@ -211,7 +211,7 @@ async fn payments_send_a_receipt_to_the_customer_and_the_owner(db: PgPool) {
         "payment",
         json!({ "payment_id": Uuid::now_v7(), "customer_id": c, "amount": 150_050 }),
     );
-    push(&app, &agent, &[pay.clone()]).await;
+    push(&app, &agent, std::slice::from_ref(&pay)).await;
     push(&app, &agent, &[pay]).await;
 
     let (url, meta) = fake_meta().await;
