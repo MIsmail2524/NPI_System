@@ -101,6 +101,22 @@ class FakeServer {
         200,
       );
     }
+    if (path == '/v1/reports/promises') {
+      return http.Response(
+        jsonEncode([
+          {
+            'visit_id': 'v1',
+            'customer_id': customerId,
+            'customer_name': 'Ali Raza',
+            'promise_date': '2027-01-22',
+            'promise_amount': 1000,
+            'paid_since': 0,
+            'status': 'upcoming',
+          },
+        ]),
+        200,
+      );
+    }
     if (path == '/v1/sync/pull') {
       final since = int.parse(req.url.queryParameters['since'] ?? '0');
       final page = changes.where((c) => (c['seq'] as int) > since).toList();
