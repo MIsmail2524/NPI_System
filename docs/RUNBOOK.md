@@ -26,14 +26,24 @@ The owner then signs in on the desktop app with the shop code, phone and passwor
 - Set the receipt printer, receipt text and the cashier discount limit.
 - Add staff and agents (Phase 8 admin screens; until then, add them with SQL, see section 8).
 
-## 3. Import customers from Candela
-1. Export customers from Candela to CSV with columns `name,phone,cnic,area,address,opening_balance` (rupees; negative = advance). From a SQL Server backup, restore it on any SQL Server Express and export with SSMS → *Export data* → flat file.
-2. Dry run, then compare the reported totals with Candela's receivables report:
+## 3. Import from Candela
+Source: the CSV export on the shop PC (`D:\CandelaExport\csv\`, 490 files with headers). Never read the live Candela database.
+
+1. Copy these files into one folder on the server: `tblMemberInfo.csv`, `tblDefSuppliers.csv`, `tblDefProducts.csv`.
+2. From Candela's own reports, export (two columns each, header row):
+   - `prices.csv`: `code,retail_price,wholesale_price` (price list)
+   - `customer_balances.csv`: `member_no,balance` (receivables; negative = advance)
+   - `supplier_balances.csv`: `supplier_id,balance` (payables)
+   - `stock.csv`: `code,quantity` (stock report)
+3. Dry run, read the report (warnings, samples, totals):
    ```bash
-   docker compose ... cp customers.csv api:/tmp/customers.csv
-   docker compose ... exec api npi-server import-customers <code> /tmp/customers.csv
+   docker compose ... cp candela/ api:/tmp/candela
+   docker compose ... exec api npi-server import-candela <shop code> /tmp/candela
    ```
-3. If `total_owed` and `total_advances` match Candela to the paisa, run again with `--commit`. Running the same file again changes nothing.
+4. Compare `customers_owed`, `customer_advances` and `suppliers_owed` with Candela's reports **to the paisa**. Fix the CSVs and repeat until they match and nothing is skipped.
+5. Commit with `--commit`. Re-running is safe. Corrected customer, supplier or product details update the records. Opening balances and opening stock are posted only once; fix them afterwards with an adjustment in the app.
+
+What is mapped and why: `crates/server/src/candela.rs`, `docs/research/03-real-data-candela.md`. Not imported yet: sales history (viewable later as an archive), price history, purchase history.
 
 ## 4. Backups and restore drill
 - The `backup` service writes an encrypted dump daily to the `backups` volume. If `BACKUP_REMOTE` is set, it also copies it off-site.

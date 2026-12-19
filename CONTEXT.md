@@ -3,20 +3,23 @@
 > Keep this file current. Anyone (human or LLM) picking up the project should be able to continue from here alone.
 > Read order: `AGENTS.md` → this file → `docs/plan/ROADMAP.md` → latest `docs/plan/phase-*.md`.
 
-## Current state (2026-12-19, afternoon)
-- **Repo:** github.com/MIsmail2524/NPI_System (private).
-- **Merged to `main`:** #1 Phase 0, #2 Phase 1, #10 Phase 2 (all 7 CI checks green; 86 Rust tests).
-- **Open PR #11 `feature/desktop-mvp` (Phase 3)** — draft:
-  - `crates/core/src/sync.rs`: wire types shared by server and clients; `bill` and `visit` mutations; `receivable_delta()`.
-  - Server: bills + bill lines (migration 6), device-prefixed bill numbers, cashier 2% discount limit, agents limited to assigned customers (push and pull), `customer_id` + `delta` on every change.
-  - `crates/client` (`npi-client`): SQLite store (FTS5 search, balances, events, outbox, cursor), API client with refresh, `Client` facade, sync engine. Tests: end-to-end against an in-process server on Postgres (`tests/e2e.rs`), 100k-customer search benchmark (`tests/search_perf.rs`).
-  - Desktop (Tauri): commands over `npi-client`, background sync every 20 s; React screens: login, customers + statement + receive payment, new bill (Ctrl+Enter), installment sale with schedule preview (amounts computed in Rust). Vitest money tests.
-  - Not yet: printing, cash book/day-end, returns/approvals UI, Candela import, Urdu labels, SQLCipher, OS keyring for tokens.
-- **Open PR #12 `feature/recovery-app` (Phase 4, stacked on #11)** — draft:
-  - Server: `visit` mutation + `visits` table (migration 7).
-  - Flutter `apps/mobile`: `lib/src/{money,wire,store,api,sync,secure_tokens,screens}.dart`; tests: money, wire contract (shared fixtures), sync engine against a fake server, widget smoke test.
-  - Not yet: GPS capture, photo proof, Bluetooth printing, desktop agent-handover screen, broken-promise list, orders (with WhatsApp in Phase 5).
-- **Dependabot PRs #3–#9:** untouched; need review (major version bumps).
+## Current state (2026-12-19, evening)
+- **Merged to `main`:** #1 Phase 0, #2 Phase 1, #10 Phase 2, #11 Phase 3, #13 Phase 3 part 2, #12 Phase 4, #14 Phase 5, #15 Phase 6.
+- **Open, stacked, waiting for CI:** #16 Phase 7 (production) → #17 Phase 8 (SaaS) → #18 real-data adjustments. Merge in that order; retarget the next to `main` after each merge.
+- **Real data:** the owner's earlier project (`RetailOS-*/`, git-ignored, never commit) documents the verified Candela export (490 tables; 824 customers, 6,269 products, 90k sales, 149 suppliers). Findings and design changes: `docs/research/03-real-data-candela.md`. The importer is `crates/server/src/candela.rs`.
+- **What exists now:** server (Rust/Axum/Postgres, RLS on every table, append-only money and stock ledgers), shared core rules, offline client crate, Tauri desktop, Flutter recovery and customer apps, WhatsApp worker, deployment (Docker, Caddy, backups), release workflow.
+- **Not built yet:**
+  - Urdu bitmap receipts (non-ASCII prints as `?`).
+  - Sales-history archive import from Candela.
+  - Mapping of `tblProductItem`, `tblDefProductPrice` and receivables tables. Needs the owner to copy `D:\CandelaExport\00_all_columns.csv` (column names only) into the repo folder.
+  - Attendance with fingerprint device.
+  - Multi-branch stock.
+  - FBR integration.
+  - Subscription billing.
+  - SMS fallback; push notifications.
+  - SQLCipher encryption of the desktop database; OS keyring for tokens.
+  - Desktop auto-update (needs signing keys).
+- **Dependabot PRs #3–#9:** untouched; review separately.
 
 ## BLOCKERS
 1. **Faulty RAM — getting worse.** 13 kernel-logged crashes in the first 47 minutes after the 10:54 reboot; rustc hangs and crashes on every build; even `cargo clean` + rebuild fails 5/5 times. Local development is impossible until the memory is fixed (memtest86+, remove/reseat the SODIMM on the ThinkPad T14 Gen 1). CI is the only trustworthy build.
