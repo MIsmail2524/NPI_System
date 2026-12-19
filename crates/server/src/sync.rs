@@ -8,10 +8,10 @@ use axum::response::Response;
 use npi_core::Paisa;
 use npi_core::money::Bps;
 use npi_core::posting::{self, Till};
-use npi_core::schedule::{Frequency, Markup, PlanTerms};
-use serde::{Deserialize, Serialize};
+use npi_core::schedule::{Markup, PlanTerms};
+use serde::Deserialize;
 use sqlx::{Acquire, PgConnection};
-use time::{Date, OffsetDateTime};
+use time::OffsetDateTime;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
@@ -21,105 +21,9 @@ use crate::installments::{self, NewPlan, PlanError};
 use crate::ledger::{EntryMeta, InsertError, insert_entry};
 use crate::{AppState, ChangeHint};
 
-pub const MAX_PUSH: usize = 500;
-pub const MAX_PULL: i64 = 1_000;
+pub use npi_core::sync::*;
 
 const STAFF: &[Role] = &[Role::Owner, Role::Manager, Role::Cashier];
-
-// ------------------------------------------------------------------ wire types
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", content = "data", rename_all = "snake_case")]
-pub enum Mutation {
-    CustomerUpsert(CustomerData),
-    Payment(PaymentData),
-    InstallmentSale(InstallmentSaleData),
-    InstallmentPayment(InstallmentPaymentData),
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CustomerData {
-    pub id: Uuid,
-    pub name: String,
-    pub phone: Option<String>,
-    pub cnic: Option<String>,
-    pub address: Option<String>,
-    pub area: Option<String>,
-    pub assigned_agent_id: Option<Uuid>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PaymentData {
-    pub payment_id: Uuid,
-    pub customer_id: Uuid,
-    /// Paisa.
-    pub amount: i64,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
-pub enum MarkupData {
-    /// Basis points (2000 = 20%).
-    Percent(u32),
-    /// Paisa.
-    Fixed(i64),
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InstallmentSaleData {
-    pub plan_id: Uuid,
-    pub sale_entry_id: Uuid,
-    pub customer_id: Uuid,
-    pub cash_price: i64,
-    pub markup: MarkupData,
-    pub advance: i64,
-    pub installments: u32,
-    pub frequency: Frequency,
-    pub first_due: Date,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InstallmentPaymentData {
-    pub plan_id: Uuid,
-    pub payment_id: Uuid,
-    pub amount: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PushItem {
-    /// Client-generated (UUIDv7); replaying the same key is a no-op.
-    pub idempotency_key: Uuid,
-    #[serde(with = "time::serde::rfc3339")]
-    pub occurred_at: OffsetDateTime,
-    pub mutation: Mutation,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PushRequest {
-    pub mutations: Vec<PushItem>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ItemStatus {
-    Applied,
-    Duplicate,
-    Rejected,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PushResult {
-    pub idempotency_key: Uuid,
-    pub status: ItemStatus,
-    pub seq: Option<i64>,
-    pub reason: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PushResponse {
-    pub results: Vec<PushResult>,
-    pub latest_seq: i64,
-}
 
 // ------------------------------------------------------------------ push
 
@@ -199,19 +103,43 @@ async fn latest_seq(conn: &mut PgConnection, tenant_id: Uuid) -> sqlx::Result<i6
     Ok(seq.unwrap_or(0))
 }
 
-async fn customer_exists(conn: &mut PgConnection, id: Uuid) -> sqlx::Result<bool> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM customers WHERE id = $1)")
-        .bind(id)
-        .fetch_one(conn)
-        .await
+/// What an applied mutation changed, for the change log.
+struct Applied {
+    entity: &'static str,
+    entity_id: Uuid,
+    op: &'static str,
+    /// Customer the change concerns; agents only pull their own customers.
+    customer_id: Option<Uuid>,
 }
 
-/// Apply one mutation and record its change. Returns (entity, entity_id, op).
+/// Highest discount a cashier may give without approval (2%).
+const CASHIER_DISCOUNT_LIMIT: Bps = Bps(200);
+
+/// Agents may only touch customers assigned to them.
+async fn check_customer(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    id: Uuid,
+) -> Result<(), ItemError> {
+    let assigned: Option<Option<Uuid>> =
+        sqlx::query_scalar("SELECT assigned_agent_id FROM customers WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    match assigned {
+        None => Err(reject("customer not found")),
+        Some(agent) if auth.role == Role::Agent && agent != Some(auth.user_id) => {
+            Err(reject("customer is not assigned to this agent"))
+        }
+        Some(_) => Ok(()),
+    }
+}
+
 async fn apply(
     conn: &mut PgConnection,
     auth: &AuthUser,
     item: &PushItem,
-) -> Result<(&'static str, Uuid, &'static str), ItemError> {
+) -> Result<Applied, ItemError> {
     let meta = EntryMeta {
         tenant_id: auth.tenant_id,
         idempotency_key: item.idempotency_key,
@@ -241,12 +169,15 @@ async fn apply(
             .bind(c.assigned_agent_id)
             .execute(&mut *conn)
             .await?;
-            Ok(("customer", c.id, "upsert"))
+            Ok(Applied {
+                entity: "customer",
+                entity_id: c.id,
+                op: "upsert",
+                customer_id: Some(c.id),
+            })
         }
         Mutation::Payment(p) => {
-            if !customer_exists(conn, p.customer_id).await? {
-                return Err(reject("customer not found"));
-            }
+            check_customer(conn, auth, p.customer_id).await?;
             let entry = posting::payment(
                 p.payment_id,
                 p.customer_id,
@@ -255,13 +186,16 @@ async fn apply(
             )
             .map_err(|e| reject(e.to_string()))?;
             insert_entry(conn, &entry, &meta).await?;
-            Ok(("journal_entry", p.payment_id, "insert"))
+            Ok(Applied {
+                entity: "journal_entry",
+                entity_id: p.payment_id,
+                op: "insert",
+                customer_id: Some(p.customer_id),
+            })
         }
         Mutation::InstallmentSale(s) => {
             require(auth, STAFF)?;
-            if !customer_exists(conn, s.customer_id).await? {
-                return Err(reject("customer not found"));
-            }
+            check_customer(conn, auth, s.customer_id).await?;
             let markup = match s.markup {
                 MarkupData::Percent(bps) => Markup::Percent(Bps(bps)),
                 MarkupData::Fixed(amount) => Markup::Fixed(Paisa::new(amount)),
@@ -280,9 +214,21 @@ async fn apply(
                 first_due: s.first_due,
             };
             installments::create_plan(conn, &plan, &meta).await?;
-            Ok(("installment_plan", s.plan_id, "insert"))
+            Ok(Applied {
+                entity: "installment_plan",
+                entity_id: s.plan_id,
+                op: "insert",
+                customer_id: Some(s.customer_id),
+            })
         }
         Mutation::InstallmentPayment(p) => {
+            let customer: Option<Uuid> =
+                sqlx::query_scalar("SELECT customer_id FROM installment_plans WHERE id = $1")
+                    .bind(p.plan_id)
+                    .fetch_optional(&mut *conn)
+                    .await?;
+            let customer = customer.ok_or_else(|| reject("installment plan not found"))?;
+            check_customer(conn, auth, customer).await?;
             installments::record_payment(
                 conn,
                 p.plan_id,
@@ -292,9 +238,93 @@ async fn apply(
                 &meta,
             )
             .await?;
-            Ok(("journal_entry", p.payment_id, "insert"))
+            Ok(Applied {
+                entity: "journal_entry",
+                entity_id: p.payment_id,
+                op: "insert",
+                customer_id: Some(customer),
+            })
+        }
+        Mutation::Bill(b) => {
+            require(auth, STAFF)?;
+            apply_bill(conn, auth, b, &meta).await?;
+            Ok(Applied {
+                entity: "bill",
+                entity_id: b.bill_id,
+                op: "insert",
+                customer_id: b.customer_id,
+            })
         }
     }
+}
+
+async fn apply_bill(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    b: &BillData,
+    meta: &EntryMeta,
+) -> Result<(), ItemError> {
+    if let Some(customer) = b.customer_id {
+        check_customer(conn, auth, customer).await?;
+    }
+    let sale = b.to_sale().map_err(|e| reject(e.to_string()))?;
+    if auth.role == Role::Cashier {
+        let limit = sale
+            .gross
+            .percent(CASHIER_DISCOUNT_LIMIT)
+            .map_err(|e| reject(e.to_string()))?;
+        if sale.discount > limit {
+            return Err(reject("discount above the cashier limit needs approval"));
+        }
+    }
+    let prefix: String = sqlx::query_scalar("SELECT bill_prefix FROM devices WHERE id = $1")
+        .bind(auth.device_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if !b.number.starts_with(&format!("{prefix}-")) {
+        return Err(reject("bill number must use this device's prefix"));
+    }
+    let entry = posting::sale(b.bill_id, &sale).map_err(|e| reject(e.to_string()))?;
+    insert_entry(conn, &entry, meta).await?;
+    let net = sale.net().map_err(|e| reject(e.to_string()))?;
+    sqlx::query(
+        "INSERT INTO bills (id, tenant_id, number, customer_id, gross, discount, net, paid_now,
+                            device_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(b.bill_id)
+    .bind(auth.tenant_id)
+    .bind(&b.number)
+    .bind(b.customer_id)
+    .bind(sale.gross.get())
+    .bind(sale.discount.get())
+    .bind(net.get())
+    .bind(sale.paid_now.get())
+    .bind(auth.device_id)
+    .bind(auth.user_id)
+    .execute(&mut *conn)
+    .await?;
+    for (i, line) in b.lines.iter().enumerate() {
+        let amount = line.amount().map_err(|e| reject(e.to_string()))?;
+        sqlx::query(
+            "INSERT INTO bill_lines (tenant_id, bill_id, line_no, product_id, description, quantity,
+                                     unit, unit_factor, unit_price, amount)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        )
+        .bind(auth.tenant_id)
+        .bind(b.bill_id)
+        .bind(i32::try_from(i + 1).map_err(|_| reject("too many lines"))?)
+        .bind(line.product_id)
+        .bind(line.description.trim())
+        .bind(line.quantity)
+        .bind(&line.unit)
+        .bind(i32::try_from(line.unit_factor).map_err(|_| reject("unit factor too large"))?)
+        .bind(line.unit_price)
+        .bind(amount.get())
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
 }
 
 async fn apply_item(
@@ -302,20 +332,21 @@ async fn apply_item(
     auth: &AuthUser,
     item: &PushItem,
 ) -> Result<i64, ItemError> {
-    let (entity, entity_id, op) = apply(conn, auth, item).await?;
+    let applied = apply(conn, auth, item).await?;
     let seq = next_seq(conn, auth.tenant_id).await?;
     let payload = serde_json::to_value(&item.mutation).map_err(|e| reject(e.to_string()))?;
     sqlx::query(
-        "INSERT INTO changes (tenant_id, seq, entity, entity_id, op, payload, device_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO changes (tenant_id, seq, entity, entity_id, op, payload, device_id, customer_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(auth.tenant_id)
     .bind(seq)
-    .bind(entity)
-    .bind(entity_id)
-    .bind(op)
+    .bind(applied.entity)
+    .bind(applied.entity_id)
+    .bind(applied.op)
     .bind(payload)
     .bind(auth.device_id)
+    .bind(applied.customer_id)
     .execute(&mut *conn)
     .await?;
     sqlx::query("INSERT INTO sync_receipts (tenant_id, idempotency_key, seq) VALUES ($1, $2, $3)")
@@ -421,23 +452,29 @@ pub struct PullQuery {
     pub limit: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
-pub struct Change {
-    pub seq: i64,
-    pub entity: String,
-    pub entity_id: Uuid,
-    pub op: String,
-    pub payload: serde_json::Value,
-    pub device_id: Option<Uuid>,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
+#[derive(sqlx::FromRow)]
+struct ChangeRow {
+    seq: i64,
+    entity: String,
+    entity_id: Uuid,
+    op: String,
+    payload: serde_json::Value,
+    device_id: Option<Uuid>,
+    created_at: OffsetDateTime,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PullResponse {
-    pub changes: Vec<Change>,
-    pub latest_seq: i64,
-    pub has_more: bool,
+impl From<ChangeRow> for Change {
+    fn from(r: ChangeRow) -> Self {
+        Change {
+            seq: r.seq,
+            entity: r.entity,
+            entity_id: r.entity_id,
+            op: r.op,
+            payload: r.payload,
+            device_id: r.device_id,
+            created_at: r.created_at,
+        }
+    }
 }
 
 /// `GET /v1/sync/pull?since=<seq>&limit=<n>`
@@ -451,15 +488,23 @@ pub async fn pull(
     }
     let limit = q.limit.unwrap_or(MAX_PULL).clamp(1, MAX_PULL);
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
-    let mut changes: Vec<Change> = sqlx::query_as(
+    // Agents only receive changes about customers assigned to them.
+    let agent = (auth.role == Role::Agent).then_some(auth.user_id);
+    let rows: Vec<ChangeRow> = sqlx::query_as(
         "SELECT seq, entity, entity_id, op, payload, device_id, created_at
-           FROM changes WHERE tenant_id = $1 AND seq > $2 ORDER BY seq LIMIT $3",
+           FROM changes c
+          WHERE tenant_id = $1 AND seq > $2
+            AND ($4::uuid IS NULL OR c.customer_id IN (
+                    SELECT id FROM customers WHERE assigned_agent_id = $4))
+          ORDER BY seq LIMIT $3",
     )
     .bind(auth.tenant_id)
     .bind(q.since)
     .bind(limit + 1)
+    .bind(agent)
     .fetch_all(&mut *tx)
     .await?;
+    let mut changes: Vec<Change> = rows.into_iter().map(Change::from).collect();
     let latest = latest_seq(&mut tx, auth.tenant_id).await?;
     tx.commit().await?;
     let has_more = changes.len() as i64 > limit;
@@ -472,11 +517,6 @@ pub async fn pull(
 }
 
 // ------------------------------------------------------------------ stream
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct StreamHint {
-    pub latest_seq: i64,
-}
 
 /// `GET /v1/stream` (WebSocket). Sends `{"latest_seq": N}` whenever the
 /// caller's shop has new changes; the client then pulls.

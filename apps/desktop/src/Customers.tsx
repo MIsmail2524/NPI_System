@@ -1,0 +1,206 @@
+import { FormEvent, useEffect, useState } from "react";
+import { api, Customer, StatementLine } from "./api";
+import { formatPaisa, parseRupees } from "./money";
+
+const KIND_LABEL: Record<string, string> = {
+  bill: "Bill",
+  payment: "Payment",
+  installment_sale: "Installment sale",
+  installment_payment: "Installment payment",
+};
+
+export function Customers({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
+  const [query, setQuery] = useState("");
+  const [rows, setRows] = useState<Customer[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.searchCustomers(query).then(setRows).catch((e) => setError(String(e)));
+  }, [query, refreshKey]);
+
+  return (
+    <section className="split">
+      <div className="list-pane">
+        <div className="toolbar">
+          <input
+            autoFocus
+            type="search"
+            placeholder="Search name, phone or area"
+            aria-label="Search customers"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button onClick={() => setAdding(true)}>New customer</button>
+        </div>
+        {error && <p role="alert" className="error">{error}</p>}
+        <ul className="list" role="listbox" aria-label="Customers">
+          {rows.map((c) => (
+            <li key={c.id}>
+              <button
+                role="option"
+                aria-selected={selected === c.id}
+                className={selected === c.id ? "selected" : ""}
+                onClick={() => {
+                  setSelected(c.id);
+                  setAdding(false);
+                }}
+              >
+                <span>
+                  <strong>{c.name}</strong>
+                  <small>{[c.phone, c.area].filter(Boolean).join(" · ")}</small>
+                </span>
+                <span className={c.balance > 0 ? "owes" : ""}>{formatPaisa(c.balance)}</span>
+              </button>
+            </li>
+          ))}
+          {rows.length === 0 && <li className="empty">No customers found.</li>}
+        </ul>
+      </div>
+      <div className="detail-pane">
+        {adding ? (
+          <CustomerForm
+            onSaved={(id) => {
+              setAdding(false);
+              setSelected(id);
+              onChanged();
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        ) : selected ? (
+          <CustomerDetail id={selected} refreshKey={refreshKey} onChanged={onChanged} />
+        ) : (
+          <p className="empty">Select a customer to see their statement.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [cnic, setCnic] = useState("");
+  const [area, setArea] = useState("");
+  const [address, setAddress] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      onSaved(await api.saveCustomer({ name, phone, cnic, area, address }));
+    } catch (err) {
+      setError(String(err));
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h2>New customer</h2>
+      <label>
+        Name
+        <input autoFocus required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        Phone
+        <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </label>
+      <label>
+        CNIC
+        <input placeholder="12345-1234567-1" value={cnic} onChange={(e) => setCnic(e.target.value)} />
+      </label>
+      <label>
+        Area
+        <input value={area} onChange={(e) => setArea(e.target.value)} />
+      </label>
+      <label>
+        Address
+        <input value={address} onChange={(e) => setAddress(e.target.value)} />
+      </label>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="actions">
+        <button type="submit">Save</button>
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey: number; onChanged: () => void }) {
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [lines, setLines] = useState<StatementLine[]>([]);
+  const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.customer(id).then(setCustomer);
+    api.statement(id).then(setLines);
+  }, [id, refreshKey]);
+
+  async function receive(e: FormEvent) {
+    e.preventDefault();
+    const paisa = parseRupees(amount);
+    if (paisa === null || paisa <= 0) {
+      setMessage("Enter an amount like 1500 or 1500.50");
+      return;
+    }
+    try {
+      await api.recordPayment(id, paisa);
+      setAmount("");
+      setMessage(`Received ${formatPaisa(paisa)}.`);
+      onChanged();
+    } catch (err) {
+      setMessage(String(err));
+    }
+  }
+
+  if (!customer) return null;
+  return (
+    <div className="card">
+      <h2>{customer.name}</h2>
+      <p className="balance">
+        Balance: <strong className={customer.balance > 0 ? "owes" : ""}>{formatPaisa(customer.balance)}</strong>
+      </p>
+      <form className="inline" onSubmit={receive}>
+        <label>
+          Receive payment (Rs)
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </label>
+        <button type="submit">Receive</button>
+      </form>
+      {message && <p role="status">{message}</p>}
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Entry</th>
+            <th className="num">Amount</th>
+            <th className="num">Balance</th>
+            <th>Synced</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.id}>
+              <td>{l.occurred_at.slice(0, 10)}</td>
+              <td>{KIND_LABEL[l.kind] ?? l.kind}</td>
+              <td className="num">{formatPaisa(l.delta)}</td>
+              <td className="num">{formatPaisa(l.running_balance)}</td>
+              <td>{l.synced ? "✓" : "pending"}</td>
+            </tr>
+          ))}
+          {lines.length === 0 && (
+            <tr>
+              <td colSpan={5} className="empty">
+                No entries yet.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}

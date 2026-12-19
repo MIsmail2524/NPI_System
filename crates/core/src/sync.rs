@@ -1,0 +1,380 @@
+//! Sync wire format shared by the server and every client.
+//! Protocol: `docs/SYNC.md`.
+
+use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use crate::error::{CoreError, CoreResult};
+use crate::money::Paisa;
+use crate::schedule::Frequency;
+
+pub const MAX_PUSH: usize = 500;
+pub const MAX_PULL: i64 = 1_000;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data", rename_all = "snake_case")]
+pub enum Mutation {
+    CustomerUpsert(CustomerData),
+    Payment(PaymentData),
+    InstallmentSale(InstallmentSaleData),
+    InstallmentPayment(InstallmentPaymentData),
+    Bill(BillData),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomerData {
+    pub id: Uuid,
+    pub name: String,
+    pub phone: Option<String>,
+    pub cnic: Option<String>,
+    pub address: Option<String>,
+    pub area: Option<String>,
+    pub assigned_agent_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaymentData {
+    pub payment_id: Uuid,
+    pub customer_id: Uuid,
+    /// Paisa.
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum MarkupData {
+    /// Basis points (2000 = 20%).
+    Percent(u32),
+    /// Paisa.
+    Fixed(i64),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstallmentSaleData {
+    pub plan_id: Uuid,
+    pub sale_entry_id: Uuid,
+    pub customer_id: Uuid,
+    pub cash_price: i64,
+    pub markup: MarkupData,
+    pub advance: i64,
+    pub installments: u32,
+    pub frequency: Frequency,
+    pub first_due: Date,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstallmentPaymentData {
+    pub plan_id: Uuid,
+    pub payment_id: Uuid,
+    pub amount: i64,
+}
+
+/// A bill from the counter: cash, credit or partly paid.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BillData {
+    /// Also the id of the ledger entry.
+    pub bill_id: Uuid,
+    /// Human-readable number from the device's range, e.g. `D01-000123`.
+    pub number: String,
+    pub customer_id: Option<Uuid>,
+    pub lines: Vec<BillLine>,
+    /// Paisa.
+    pub discount: i64,
+    /// Paisa received now; the rest goes on the customer's account.
+    pub paid_now: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BillLine {
+    pub product_id: Option<Uuid>,
+    pub description: String,
+    /// Count of `unit` (e.g. 2 dozen).
+    pub quantity: i64,
+    pub unit: String,
+    /// Base units per `unit` (dozen = 12).
+    pub unit_factor: u32,
+    /// Paisa per `unit`.
+    pub unit_price: i64,
+}
+
+impl BillLine {
+    pub fn amount(&self) -> CoreResult<Paisa> {
+        if self.quantity <= 0 {
+            return Err(CoreError::NonPositiveQuantity);
+        }
+        if self.unit_price < 0 {
+            return Err(CoreError::Invalid("price cannot be negative"));
+        }
+        if self.unit_factor == 0 {
+            return Err(CoreError::InvalidUnitFactor);
+        }
+        if self.description.trim().is_empty() || self.description.len() > 200 {
+            return Err(CoreError::Invalid("line needs a description"));
+        }
+        Paisa::new(self.unit_price).checked_mul(self.quantity)
+    }
+
+    /// Quantity in the product's base unit.
+    pub fn base_quantity(&self) -> CoreResult<i64> {
+        self.quantity
+            .checked_mul(i64::from(self.unit_factor))
+            .ok_or(CoreError::Overflow)
+    }
+}
+
+impl BillData {
+    /// Sum of line amounts (before discount).
+    pub fn gross(&self) -> CoreResult<Paisa> {
+        if self.lines.is_empty() || self.lines.len() > 500 {
+            return Err(CoreError::Invalid("a bill needs 1-500 lines"));
+        }
+        let mut total = Paisa::ZERO;
+        for line in &self.lines {
+            total = total.checked_add(line.amount()?)?;
+        }
+        Ok(total)
+    }
+
+    /// The ledger entry for this bill.
+    pub fn to_sale(&self) -> CoreResult<crate::posting::Sale> {
+        if self.discount < 0 || self.paid_now < 0 {
+            return Err(CoreError::Invalid("amounts cannot be negative"));
+        }
+        Ok(crate::posting::Sale {
+            gross: self.gross()?,
+            discount: Paisa::new(self.discount),
+            markup: Paisa::ZERO,
+            tax: Paisa::ZERO,
+            paid_now: Paisa::new(self.paid_now),
+            customer: self.customer_id,
+        })
+    }
+}
+
+impl Mutation {
+    /// Customer this mutation concerns, when it is in the payload. (An
+    /// installment payment names only its plan.)
+    pub fn customer_id(&self) -> Option<Uuid> {
+        match self {
+            Mutation::CustomerUpsert(c) => Some(c.id),
+            Mutation::Payment(p) => Some(p.customer_id),
+            Mutation::InstallmentSale(s) => Some(s.customer_id),
+            Mutation::InstallmentPayment(_) => None,
+            Mutation::Bill(b) => b.customer_id,
+        }
+    }
+
+    /// Id of the record this mutation creates or updates.
+    pub fn record_id(&self) -> Uuid {
+        match self {
+            Mutation::CustomerUpsert(c) => c.id,
+            Mutation::Payment(p) => p.payment_id,
+            Mutation::InstallmentSale(s) => s.plan_id,
+            Mutation::InstallmentPayment(p) => p.payment_id,
+            Mutation::Bill(b) => b.bill_id,
+        }
+    }
+
+    /// Change in what the customer owes (positive = owes more), computed with
+    /// the same rules the server posts to the ledger.
+    pub fn receivable_delta(&self) -> CoreResult<Paisa> {
+        match self {
+            Mutation::CustomerUpsert(_) => Ok(Paisa::ZERO),
+            Mutation::Payment(PaymentData { amount, .. })
+            | Mutation::InstallmentPayment(InstallmentPaymentData { amount, .. }) => {
+                if *amount <= 0 {
+                    return Err(CoreError::NonPositiveAmount);
+                }
+                Paisa::new(*amount).checked_neg()
+            }
+            Mutation::InstallmentSale(s) => {
+                let markup = match s.markup {
+                    MarkupData::Percent(bps) => {
+                        crate::schedule::Markup::Percent(crate::money::Bps(bps))
+                    }
+                    MarkupData::Fixed(amount) => crate::schedule::Markup::Fixed(Paisa::new(amount)),
+                };
+                let terms = crate::schedule::PlanTerms {
+                    cash_price: Paisa::new(s.cash_price),
+                    markup,
+                    advance: Paisa::new(s.advance),
+                };
+                Ok(terms.amounts()?.financed)
+            }
+            Mutation::Bill(b) => {
+                if b.customer_id.is_none() {
+                    return Ok(Paisa::ZERO);
+                }
+                let sale = b.to_sale()?;
+                sale.net()?.checked_sub(sale.paid_now)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushItem {
+    /// Client-generated (UUIDv7); replaying the same key is a no-op.
+    pub idempotency_key: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub occurred_at: OffsetDateTime,
+    pub mutation: Mutation,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushRequest {
+    pub mutations: Vec<PushItem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ItemStatus {
+    Applied,
+    Duplicate,
+    Rejected,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushResult {
+    pub idempotency_key: Uuid,
+    pub status: ItemStatus,
+    pub seq: Option<i64>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushResponse {
+    pub results: Vec<PushResult>,
+    pub latest_seq: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Change {
+    pub seq: i64,
+    pub entity: String,
+    pub entity_id: Uuid,
+    pub op: String,
+    pub payload: serde_json::Value,
+    pub device_id: Option<Uuid>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PullResponse {
+    pub changes: Vec<Change>,
+    pub latest_seq: i64,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct StreamHint {
+    pub latest_seq: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(qty: i64, price: i64) -> BillLine {
+        BillLine {
+            product_id: None,
+            description: "Hinge".into(),
+            quantity: qty,
+            unit: "dz".into(),
+            unit_factor: 12,
+            unit_price: price,
+        }
+    }
+
+    fn bill(lines: Vec<BillLine>, discount: i64, paid: i64) -> BillData {
+        BillData {
+            bill_id: Uuid::nil(),
+            number: "D01-000001".into(),
+            customer_id: Some(Uuid::nil()),
+            lines,
+            discount,
+            paid_now: paid,
+        }
+    }
+
+    #[test]
+    fn bill_totals_and_base_quantity() {
+        let b = bill(vec![line(2, 1_500), line(1, 250)], 100, 3_000);
+        assert_eq!(b.gross().unwrap(), Paisa::new(3_250));
+        assert_eq!(b.lines[0].base_quantity().unwrap(), 24);
+        let sale = b.to_sale().unwrap();
+        assert_eq!(sale.net().unwrap(), Paisa::new(3_150));
+    }
+
+    #[test]
+    fn bill_validation() {
+        assert!(bill(vec![], 0, 0).gross().is_err());
+        assert!(bill(vec![line(0, 10)], 0, 0).gross().is_err());
+        assert!(bill(vec![line(1, -1)], 0, 0).gross().is_err());
+        assert!(bill(vec![line(i64::MAX, 2)], 0, 0).gross().is_err());
+        assert!(bill(vec![line(1, 10)], -1, 0).to_sale().is_err());
+        let mut blank = line(1, 10);
+        blank.description = "  ".into();
+        assert!(bill(vec![blank], 0, 0).gross().is_err());
+    }
+
+    #[test]
+    fn receivable_deltas_match_posting_rules() {
+        let b = bill(vec![line(2, 1_500)], 100, 1_000);
+        assert_eq!(
+            Mutation::Bill(b).receivable_delta().unwrap(),
+            Paisa::new(1_900)
+        );
+        let mut cash = bill(vec![line(1, 500)], 0, 500);
+        cash.customer_id = None;
+        assert_eq!(
+            Mutation::Bill(cash).receivable_delta().unwrap(),
+            Paisa::ZERO
+        );
+        let pay = Mutation::Payment(PaymentData {
+            payment_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            amount: 700,
+        });
+        assert_eq!(pay.receivable_delta().unwrap(), Paisa::new(-700));
+        let sale = Mutation::InstallmentSale(InstallmentSaleData {
+            plan_id: Uuid::nil(),
+            sale_entry_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            cash_price: 5_000_000,
+            markup: MarkupData::Percent(2_000),
+            advance: 1_000_000,
+            installments: 10,
+            frequency: Frequency::Monthly,
+            first_due: Date::MIN,
+        });
+        assert_eq!(sale.receivable_delta().unwrap(), Paisa::new(5_000_000));
+        let bad = Mutation::Payment(PaymentData {
+            payment_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            amount: 0,
+        });
+        assert!(bad.receivable_delta().is_err());
+    }
+
+    #[test]
+    fn mutation_wire_format_is_stable() {
+        let item = PushItem {
+            idempotency_key: Uuid::nil(),
+            occurred_at: OffsetDateTime::UNIX_EPOCH,
+            mutation: Mutation::Payment(PaymentData {
+                payment_id: Uuid::nil(),
+                customer_id: Uuid::nil(),
+                amount: 500,
+            }),
+        };
+        let json = serde_json::to_value(&item).unwrap();
+        assert_eq!(json["mutation"]["type"], "payment");
+        assert_eq!(json["mutation"]["data"]["amount"], 500);
+        assert_eq!(json["occurred_at"], "1970-01-01T00:00:00Z");
+        let back: PushItem = serde_json::from_value(json).unwrap();
+        assert_eq!(back.idempotency_key, Uuid::nil());
+    }
+}

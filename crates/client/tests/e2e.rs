@@ -1,0 +1,276 @@
+//! Client ↔ real server (in-process, real Postgres): offline work, sync,
+//! agents, rejections. Proves local balances equal the server ledger.
+#![allow(clippy::unwrap_used)]
+
+use std::net::SocketAddr;
+
+use npi_client::{BillInput, Client, ClientError, CustomerInput, InstallmentInput};
+use npi_core::ledger::Account;
+use npi_core::schedule::Frequency;
+use npi_core::sync::{BillLine, MarkupData};
+use npi_server::auth::hash_password;
+use npi_server::ledger::balance;
+use npi_server::{AppState, app};
+use sqlx::PgPool;
+use time::{Date, Month};
+use uuid::Uuid;
+
+const PASSWORD: &str = "correct horse battery";
+
+struct Shop {
+    tenant: Uuid,
+    agent: Uuid,
+    url: String,
+}
+
+async fn start(db: &PgPool) -> Shop {
+    let tenant = Uuid::now_v7();
+    let agent = Uuid::now_v7();
+    sqlx::query("INSERT INTO tenants (id, name, code) VALUES ($1, 'Shop', 'shop-a')")
+        .bind(tenant)
+        .execute(db)
+        .await
+        .unwrap();
+    let hash = hash_password(PASSWORD).unwrap();
+    for (id, phone, role) in [
+        (Uuid::now_v7(), "03000000001", "owner"),
+        (Uuid::now_v7(), "03000000002", "cashier"),
+        (agent, "03000000003", "agent"),
+    ] {
+        sqlx::query(
+            "INSERT INTO users (id, tenant_id, name, phone, role, password_hash) VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(id)
+        .bind(tenant)
+        .bind(role)
+        .bind(phone)
+        .bind(role)
+        .bind(&hash)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+        .await
+        .unwrap();
+    let addr = listener.local_addr().unwrap();
+    let router = app(AppState::new(db.clone()));
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    Shop {
+        tenant,
+        agent,
+        url: format!("http://{addr}"),
+    }
+}
+
+async fn client(shop: &Shop, phone: &str) -> Client {
+    let c = Client::open(None, &shop.url).unwrap();
+    c.login("shop-a", phone, PASSWORD, "Test PC").await.unwrap();
+    c
+}
+
+async fn server_receivable(db: &PgPool, tenant: Uuid, customer: Uuid) -> i64 {
+    let mut tx = npi_server::db::begin_tenant(db, tenant).await.unwrap();
+    balance(&mut tx, tenant, Account::CustomerReceivable(customer))
+        .await
+        .unwrap()
+}
+
+fn line(qty: i64, price: i64) -> BillLine {
+    BillLine {
+        product_id: None,
+        description: "Door hinge".into(),
+        quantity: qty,
+        unit: "dz".into(),
+        unit_factor: 12,
+        unit_price: price,
+    }
+}
+
+#[sqlx::test(migrations = "../server/migrations")]
+async fn offline_work_syncs_once_and_matches_server(db: PgPool) {
+    let shop = start(&db).await;
+    let counter = client(&shop, "03000000002").await;
+    let owner = client(&shop, "03000000001").await;
+
+    // All of this happens without touching the network.
+    let ali = counter
+        .save_customer(CustomerInput {
+            name: "Ali Raza".into(),
+            phone: Some("03211234567".into()),
+            area: Some("Saddar".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let (_, number) = counter
+        .create_bill(BillInput {
+            customer_id: Some(ali),
+            lines: vec![line(2, 15_000), line(1, 2_500)],
+            discount: 500,
+            paid_now: 10_000,
+        })
+        .unwrap();
+    assert!(number.ends_with("-000001"), "{number}");
+    counter.record_payment(ali, 4_000).unwrap();
+    let plan = counter
+        .create_installment_sale(InstallmentInput {
+            customer_id: ali,
+            cash_price: 5_000_000,
+            markup: MarkupData::Percent(2_000),
+            advance: 1_000_000,
+            installments: 10,
+            frequency: Frequency::Monthly,
+            first_due: Date::from_calendar_date(2027, Month::January, 31).unwrap(),
+        })
+        .unwrap();
+    counter.record_installment_payment(plan, 500_000).unwrap();
+
+    // 32,500 - 500 - 10,000 - 4,000 + 5,000,000 - 500,000
+    let expected = 4_518_000;
+    assert_eq!(counter.customer(ali).unwrap().unwrap().balance, expected);
+    assert_eq!(counter.status().unwrap().pending, 5);
+    assert!(counter.statement(ali).unwrap().iter().all(|l| !l.synced));
+
+    // Sync twice: the second run must change nothing.
+    let first = counter.sync().await.unwrap();
+    assert_eq!(first.pushed, 5);
+    assert_eq!(first.rejected, 0);
+    let second = counter.sync().await.unwrap();
+    assert_eq!(second.pushed, 0);
+    assert_eq!(counter.customer(ali).unwrap().unwrap().balance, expected);
+    assert!(counter.statement(ali).unwrap().iter().all(|l| l.synced));
+
+    assert_eq!(server_receivable(&db, shop.tenant, ali).await, expected);
+    owner.sync().await.unwrap();
+    let seen = owner.customer(ali).unwrap().unwrap();
+    assert_eq!(seen.balance, expected);
+    assert_eq!(seen.name, "Ali Raza");
+    let statement = owner.statement(ali).unwrap();
+    assert_eq!(statement.len(), 4);
+    assert_eq!(statement.last().unwrap().running_balance, expected);
+}
+
+#[sqlx::test(migrations = "../server/migrations")]
+async fn rejected_changes_are_undone_locally_and_listed(db: PgPool) {
+    let shop = start(&db).await;
+    let counter = client(&shop, "03000000002").await;
+    let ali = counter
+        .save_customer(CustomerInput {
+            name: "Ali".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    // 5% discount: allowed locally, but above the cashier's 2% limit on the server.
+    counter
+        .create_bill(BillInput {
+            customer_id: Some(ali),
+            lines: vec![line(1, 10_000)],
+            discount: 500,
+            paid_now: 0,
+        })
+        .unwrap();
+    assert_eq!(counter.customer(ali).unwrap().unwrap().balance, 9_500);
+
+    let report = counter.sync().await.unwrap();
+    assert_eq!(report.rejected, 1);
+    assert_eq!(counter.customer(ali).unwrap().unwrap().balance, 0);
+    let rejected = counter.rejected().unwrap();
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].kind, "bill");
+    assert!(rejected[0].reason.contains("discount"));
+    assert_eq!(counter.status().unwrap().pending, 0);
+    assert_eq!(server_receivable(&db, shop.tenant, ali).await, 0);
+}
+
+#[sqlx::test(migrations = "../server/migrations")]
+async fn agents_only_get_their_customers(db: PgPool) {
+    let shop = start(&db).await;
+    let owner = client(&shop, "03000000001").await;
+    let mine = owner
+        .save_customer(CustomerInput {
+            name: "Assigned".into(),
+            assigned_agent_id: Some(shop.agent),
+            ..Default::default()
+        })
+        .unwrap();
+    owner
+        .save_customer(CustomerInput {
+            name: "Someone else".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    owner.record_payment(mine, 100).unwrap();
+    owner.sync().await.unwrap();
+
+    let agent = client(&shop, "03000000003").await;
+    agent.sync().await.unwrap();
+    let visible = agent.search_customers("", 50).unwrap();
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].id, mine);
+    assert_eq!(visible[0].balance, -100);
+
+    agent.record_payment(mine, 900).unwrap();
+    agent.sync().await.unwrap();
+    assert_eq!(server_receivable(&db, shop.tenant, mine).await, -1_000);
+    let mut tx = npi_server::db::begin_tenant(&db, shop.tenant)
+        .await
+        .unwrap();
+    assert_eq!(
+        balance(&mut tx, shop.tenant, Account::AgentCash(shop.agent))
+            .await
+            .unwrap(),
+        900
+    );
+}
+
+#[sqlx::test(migrations = "../server/migrations")]
+async fn sync_while_offline_fails_safely_then_recovers(db: PgPool) {
+    let shop = start(&db).await;
+    // A client pointed at a dead address can still work offline.
+    let offline = Client::open(None, "http://127.0.0.1:1").unwrap();
+    let err = offline
+        .login("shop-a", "03000000002", PASSWORD, "PC")
+        .await
+        .unwrap_err();
+    assert!(err.is_transient(), "{err}");
+    assert!(matches!(
+        offline.sync().await,
+        Err(ClientError::NotLoggedIn) | Err(ClientError::Network(_))
+    ));
+
+    let counter = client(&shop, "03000000002").await;
+    let c = counter
+        .save_customer(CustomerInput {
+            name: "Later".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    counter.record_payment(c, 250).unwrap();
+    counter.sync().await.unwrap();
+    assert_eq!(server_receivable(&db, shop.tenant, c).await, -250);
+}
+
+#[test]
+fn invalid_input_is_refused_before_queueing() {
+    let c = Client::open(None, "http://127.0.0.1:1").unwrap();
+    assert!(c.save_customer(CustomerInput::default()).is_err());
+    assert!(c.record_payment(Uuid::now_v7(), 100).is_err()); // unknown customer
+    let id = c
+        .save_customer(CustomerInput {
+            name: "X".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(c.record_payment(id, 0).is_err());
+    // Bill without login has no number range.
+    assert!(
+        c.create_bill(BillInput {
+            customer_id: Some(id),
+            lines: vec![line(1, 100)],
+            discount: 0,
+            paid_now: 0,
+        })
+        .is_err()
+    );
+    assert_eq!(c.status().unwrap().pending, 1); // only the customer
+}

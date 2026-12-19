@@ -1,26 +1,122 @@
-import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { api, Rejected, Session, Status } from "./api";
+import { BillForm } from "./BillForm";
+import { Customers } from "./Customers";
+import { InstallmentForm } from "./InstallmentForm";
+import { Login } from "./Login";
 import "./App.css";
 
-function App() {
-  const [coreVersion, setCoreVersion] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+type Tab = "customers" | "bill" | "installment";
+const TABS: { id: Tab; label: string; key: string }[] = [
+  { id: "customers", label: "Customers", key: "1" },
+  { id: "bill", label: "New bill", key: "2" },
+  { id: "installment", label: "Installment sale", key: "3" },
+];
 
-  useEffect(() => {
-    invoke<string>("core_version")
-      .then(setCoreVersion)
-      .catch((err: unknown) => setError(String(err)));
+function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [tab, setTab] = useState<Tab>("customers");
+  const [status, setStatus] = useState<Status | null>(null);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [rejected, setRejected] = useState<Rejected[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refresh = useCallback(() => {
+    setRefreshKey((k) => k + 1);
+    api.status().then(setStatus).catch(() => undefined);
+    api.rejected().then(setRejected).catch(() => undefined);
   }, []);
 
+  const syncNow = useCallback(async () => {
+    setSyncMessage("Syncing…");
+    try {
+      const r = await api.syncNow();
+      setSyncMessage(`Synced: sent ${r.pushed}, received ${r.pulled}${r.rejected ? `, ${r.rejected} rejected` : ""}.`);
+    } catch (err) {
+      setSyncMessage(String(err));
+    }
+    refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!session) return;
+    void syncNow();
+    const unlisten = [
+      listen("synced", () => refresh()),
+      listen<string>("sync-error", (e) => setSyncMessage(e.payload)),
+    ];
+    const onKey = (e: KeyboardEvent) => {
+      const t = TABS.find((x) => e.altKey && x.key === e.key);
+      if (t) {
+        e.preventDefault();
+        setTab(t.id);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      unlisten.forEach((p) => p.then((f) => f()));
+    };
+  }, [session, refresh, syncNow]);
+
+  if (!session) return <Login onLogin={setSession} />;
+
   return (
-    <main className="app-shell">
-      <h1>NPI System</h1>
-      {error ? (
-        <p role="alert">Could not reach the app core: {error}</p>
-      ) : (
-        <p>Core version: {coreVersion ?? "loading…"}</p>
+    <div className="shell">
+      <header>
+        <strong>NPI System</strong>
+        <nav aria-label="Sections">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              className={tab === t.id ? "active" : ""}
+              aria-current={tab === t.id ? "page" : undefined}
+              onClick={() => setTab(t.id)}
+              title={`Alt+${t.key}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sync" role="status">
+          <span>{status ? (status.pending > 0 ? `${status.pending} waiting to sync` : "All synced") : ""}</span>
+          <button className="secondary" onClick={() => void syncNow()}>
+            Sync now
+          </button>
+          <span className="who">
+            {session.user_name} · {session.role} · {session.bill_prefix}
+          </span>
+          <button
+            className="secondary"
+            onClick={async () => {
+              await api.logout();
+              setSession(null);
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      </header>
+      {syncMessage && <p className="sync-message">{syncMessage}</p>}
+      {rejected.length > 0 && (
+        <details className="rejected">
+          <summary>{rejected.length} change(s) were refused by the server — review</summary>
+          <ul>
+            {rejected.map((r) => (
+              <li key={r.idempotency_key}>
+                {r.kind}: {r.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
-    </main>
+      <main>
+        {tab === "customers" && <Customers refreshKey={refreshKey} onChanged={refresh} />}
+        {tab === "bill" && <BillForm onSaved={refresh} />}
+        {tab === "installment" && <InstallmentForm onSaved={refresh} />}
+      </main>
+    </div>
   );
 }
 

@@ -30,6 +30,13 @@ fn customer(id: Uuid, name: &str) -> Value {
     )
 }
 
+fn assigned_customer(id: Uuid, name: &str, agent: Uuid) -> Value {
+    item(
+        "customer_upsert",
+        json!({ "id": id, "name": name, "phone": "03111234567", "area": "Saddar", "assigned_agent_id": agent }),
+    )
+}
+
 fn payment(customer: Uuid, amount: i64) -> Value {
     item(
         "payment",
@@ -171,7 +178,12 @@ async fn roles_are_enforced_and_agent_cash_is_tracked(db: PgPool) {
     let cashier = login(&app, "shop-a", CASHIER_PHONE, Uuid::now_v7()).await;
     let agent = login(&app, "shop-a", AGENT_PHONE, Uuid::now_v7()).await;
     let c = Uuid::now_v7();
-    push(&app, &cashier.access_token, &[customer(c, "Ali")]).await;
+    push(
+        &app,
+        &cashier.access_token,
+        &[assigned_customer(c, "Ali", s.agent)],
+    )
+    .await;
 
     let r = push(
         &app,
@@ -290,7 +302,10 @@ async fn chaotic_delivery_still_balances_exactly(db: PgPool) {
         login(&app, "shop-a", AGENT_PHONE, Uuid::now_v7()).await,
     ];
     let customers: Vec<Uuid> = (0..3).map(|_| Uuid::now_v7()).collect();
-    let setup: Vec<Value> = customers.iter().map(|c| customer(*c, "Chaos")).collect();
+    let setup: Vec<Value> = customers
+        .iter()
+        .map(|c| assigned_customer(*c, "Chaos", s.agent))
+        .collect();
     push(&app, &devices[0].access_token, &setup).await;
 
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
@@ -373,4 +388,145 @@ async fn thousand_changes_push_and_pull(db: PgPool) {
     // builds on shared CI runners get headroom so this only catches regressions.
     assert!(pushed.as_secs() < 15, "push took {pushed:?}");
     assert!(pulled.as_secs() < 5, "pull took {pulled:?}");
+}
+
+fn bill(
+    number: &str,
+    customer: Option<Uuid>,
+    qty: i64,
+    price: i64,
+    discount: i64,
+    paid: i64,
+) -> Value {
+    item(
+        "bill",
+        json!({
+            "bill_id": Uuid::now_v7(), "number": number, "customer_id": customer,
+            "lines": [{ "product_id": null, "description": "Door hinge", "quantity": qty,
+                        "unit": "dz", "unit_factor": 12, "unit_price": price }],
+            "discount": discount, "paid_now": paid,
+        }),
+    )
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn agents_cannot_touch_or_see_other_agents_customers(db: PgPool) {
+    let s = shop(&db, "shop-a").await;
+    let (app, _) = router(db);
+    let owner = login(&app, "shop-a", OWNER_PHONE, Uuid::now_v7()).await;
+    let agent = login(&app, "shop-a", AGENT_PHONE, Uuid::now_v7()).await;
+    let (mine, other) = (Uuid::now_v7(), Uuid::now_v7());
+    push(
+        &app,
+        &owner.access_token,
+        &[
+            assigned_customer(mine, "Mine", s.agent),
+            customer(other, "Not mine"),
+            payment(other, 900),
+        ],
+    )
+    .await;
+
+    let r = push(
+        &app,
+        &agent.access_token,
+        &[payment(mine, 100), payment(other, 100)],
+    )
+    .await;
+    assert_eq!(statuses(&r), ["applied", "rejected"]);
+    assert_eq!(
+        r.results[1].reason.as_deref(),
+        Some("customer is not assigned to this agent")
+    );
+
+    let pulled = pull(&app, &agent.access_token, 0).await;
+    let about: Vec<Uuid> = pulled.changes.iter().map(|c| c.entity_id).collect();
+    assert_eq!(pulled.changes.len(), 2, "{about:?}"); // upsert of `mine` + own payment
+    assert_eq!(pulled.changes[0].entity_id, mine);
+    assert!(
+        pulled
+            .changes
+            .iter()
+            .all(|c| c.payload.to_string().contains(&mine.to_string()))
+    );
+    // Staff still see everything.
+    assert_eq!(pull(&app, &owner.access_token, 0).await.changes.len(), 4);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn bills_post_to_ledger_and_enforce_rules(db: PgPool) {
+    let s = shop(&db, "shop-a").await;
+    let (app, _) = router(db.clone());
+    let cashier = login(&app, "shop-a", CASHIER_PHONE, Uuid::now_v7()).await;
+    let prefix = cashier.device.bill_prefix.clone();
+    let c = Uuid::now_v7();
+    push(&app, &cashier.access_token, &[customer(c, "Ali")]).await;
+
+    let r = push(
+        &app,
+        &cashier.access_token,
+        &[
+            // 2 dozen at Rs 150 = Rs 300; Rs 5 discount (1.7%); Rs 100 paid now.
+            bill(&format!("{prefix}-000001"), Some(c), 2, 15_000, 500, 10_000),
+            // Cash sale without customer must be fully paid.
+            bill(&format!("{prefix}-000002"), None, 1, 5_000, 0, 5_000),
+            bill(&format!("{prefix}-000003"), None, 1, 5_000, 0, 1_000),
+            // Discount above the cashier's 2% limit.
+            bill(&format!("{prefix}-000004"), Some(c), 1, 10_000, 300, 0),
+            // Another device's number range.
+            bill("D99-000001", Some(c), 1, 100, 0, 0),
+            // Same number twice.
+            bill(&format!("{prefix}-000001"), Some(c), 1, 100, 0, 0),
+        ],
+    )
+    .await;
+    assert_eq!(
+        statuses(&r),
+        [
+            "applied", "applied", "rejected", "rejected", "rejected", "rejected"
+        ]
+    );
+    assert_eq!(
+        r.results[3].reason.as_deref(),
+        Some("discount above the cashier limit needs approval")
+    );
+    assert_eq!(
+        r.results[4].reason.as_deref(),
+        Some("bill number must use this device's prefix")
+    );
+
+    assert_eq!(receivable(&db, s.tenant, c).await, 19_500);
+    let mut tx = npi_server::db::begin_tenant(&db, s.tenant).await.unwrap();
+    assert_eq!(
+        balance(&mut tx, s.tenant, Account::Cash).await.unwrap(),
+        15_000
+    );
+    assert_eq!(
+        balance(&mut tx, s.tenant, Account::DiscountAllowed)
+            .await
+            .unwrap(),
+        500
+    );
+    let lines: i64 = sqlx::query_scalar("SELECT count(*) FROM bill_lines")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(lines, 2);
+
+    // The owner may give a larger discount.
+    let owner = login(&app, "shop-a", OWNER_PHONE, Uuid::now_v7()).await;
+    let r = push(
+        &app,
+        &owner.access_token,
+        &[bill(
+            &format!("{}-000001", owner.device.bill_prefix),
+            Some(c),
+            1,
+            10_000,
+            3_000,
+            0,
+        )],
+    )
+    .await;
+    assert_eq!(statuses(&r), ["applied"]);
 }

@@ -1,0 +1,4 @@
+DROP TABLE IF EXISTS bill_lines;
+DROP TABLE IF EXISTS bills;
+DROP INDEX IF EXISTS changes_customer;
+ALTER TABLE changes DROP COLUMN IF EXISTS customer_id;

@@ -9,6 +9,7 @@ pub mod money;
 pub mod posting;
 pub mod qty;
 pub mod schedule;
+pub mod sync;
 
 pub use error::{CoreError, CoreResult};
 pub use money::{Bps, Paisa};
