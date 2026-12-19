@@ -1,4 +1,4 @@
-# NPI System
+# RetailOS
 
 Real-time, offline-first shop management for retailers who sell on cash, credit and installments.
 
@@ -8,7 +8,26 @@ Real-time, offline-first shop management for retailers who sell on cash, credit 
 - **Backend** (Rust + PostgreSQL): multi-tenant API, sync, WhatsApp Cloud API notifications.
 
 ## Status
-Phase 0 (foundations). See [`CONTEXT.md`](CONTEXT.md) for current state and [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md) for phases.
+Phases 0–8 and the growth features are built and tested. What is done, partial or not built yet: [`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md). Current state for developers: [`CONTEXT.md`](CONTEXT.md).
+
+## Quick start (try it on this computer)
+```bash
+scripts/run.sh setup      # first time only
+scripts/run.sh demo       # database + server + a demo shop with sample data
+scripts/run.sh desktop    # opens the desktop app
+```
+Phone apps: `scripts/run.sh mobile` (agent app on an Android emulator, or a phone on the same Wi-Fi) and `scripts/run.sh customer chrome` (customer app in the browser). Stop everything with `scripts/run.sh stop`.
+
+### Demo logins
+Local testing only. The demo shop and these passwords exist only in your own development database, never on a live server.
+
+| Role | Shop code | Phone | Password |
+|---|---|---|---|
+| Owner | `demo` | `03000000001` | `demo-password-123` |
+| Cashier | `demo` | `03000000002` | `demo-password-123` |
+| Recovery agent (mobile app) | `demo` | `03000000003` | `demo-password-123` |
+
+The demo shop has 6 products, 5 customers (one on a weekly recovery schedule), opening stock, two bills and one agent payment, all made up. For a real shop use `scripts/run.sh create-shop CODE "Shop name" "Owner name" PHONE`, which asks for the owner's password.
 
 ## Docs
 - [Engineering rules](AGENTS.md)

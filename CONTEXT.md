@@ -53,14 +53,16 @@
 | 2026-12-19 | Business defaults set (Pakistani retail standard) | docs/plan/BUSINESS-RULES.md |
 | 2026-12-19 | Quantities: integer base units + pack units (dozen etc.) | BUSINESS-RULES.md |
 | 2026-12-19 | Dev S3 = SeaweedFS (MinIO community images discontinued) | docker-compose.yml |
-| 2026-12-19 | Shared crate named `npi-core` (plain `core` clashes with Rust std) | crates/core |
+| 2026-12-19 | Shared crate named `retailos-core` (plain `core` clashes with Rust std) | crates/core |
 | 2026-12-19 | Dates: `time` crate everywhere (chrono unmaintained, sqlx has no jiff support) | Cargo.toml |
-| 2026-12-19 | API always runs tenant work as role `npi_app` via `SET LOCAL ROLE`, so RLS applies regardless of connection user | crates/server/src/db.rs |
+| 2026-12-19 | API always runs tenant work as role `retailos_app` via `SET LOCAL ROLE`, so RLS applies regardless of connection user | crates/server/src/db.rs |
 | 2026-12-19 | CI is the source of truth while the dev machine is unstable | CONTEXT.md |
 | 2026-12-19 | Opaque server-side tokens instead of JWT (instant revoke for lost phones / fired agents) | docs/research/02-auth-and-sync.md |
 | 2026-12-19 | Offline client logic lives in `crates/client` (no Tauri dependency) so CI can test it end-to-end; Tauri is a thin command layer | crates/client |
 | 2026-12-19 | Server sends each change's balance effect (`delta`) so the Flutter app needs no money rules | docs/SYNC.md |
 | 2026-12-19 | rusqlite pinned to 0.41 so it shares patched libsqlite3-sys 0.39 with sqlx (one `links = sqlite3` allowed) | crates/client/Cargo.toml |
+| 2026-12-20 | Product renamed to **RetailOS** everywhere: crates `retailos-*`, env vars `RETAILOS_*`, DB roles `retailos_app`/`retailos_owner`, app ids `com.retailos.*`. Dev databases must be recreated (`docker compose down -v`). GitHub repo still named `NPI_System` | README.md |
+| 2026-12-20 | `scripts/run.sh` runs everything locally; `scripts/run.sh demo` creates the demo shop (logins in README) | scripts/ |
 | 2026-12-20 | Candela import: skip impossible-dated sales; walk-in buyers stay in history only | BUSINESS-RULES.md |
 | 2026-12-20 | Photo storage: Cloudflare R2 recommended (S3-compatible, no egress fees) | docs/research/04-object-storage.md |
 | 2026-12-20 | Android SDK installed (platform 36, build-tools 36.1.0); `flutter doctor` clean | this file |
