@@ -31,7 +31,11 @@ class FakeServer {
     changes.add({
       'seq': changes.length + 1,
       'entity': type,
-      'entity_id': data['payment_id'] ?? data['visit_id'] ?? data['id'],
+      'entity_id':
+          data['payment_id'] ??
+          data['visit_id'] ??
+          data['plan_id'] ??
+          data['id'],
       'op': 'insert',
       'payload': {'type': type, 'data': data},
       'device_id': null,
