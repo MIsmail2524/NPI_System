@@ -25,7 +25,7 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
         code,
         Json(Health {
             status,
-            version: npi_core::VERSION,
+            version: retailos_core::VERSION,
             database,
         }),
     )

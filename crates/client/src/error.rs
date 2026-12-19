@@ -1,4 +1,4 @@
-use npi_core::CoreError;
+use retailos_core::CoreError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {

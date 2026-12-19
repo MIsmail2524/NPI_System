@@ -51,4 +51,4 @@ END
 $$;
 
 -- Owners manage staff accounts and devices.
-GRANT UPDATE (name, phone, role, password_hash, active) ON users TO npi_app;
+GRANT UPDATE (name, phone, role, password_hash, active) ON users TO retailos_app;

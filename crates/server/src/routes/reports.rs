@@ -121,8 +121,12 @@ pub async fn day(
     .bind(date)
     .fetch_all(&mut *tx)
     .await?;
-    let cash_balance =
-        crate::ledger::balance(&mut tx, auth.tenant_id, npi_core::ledger::Account::Cash).await?;
+    let cash_balance = crate::ledger::balance(
+        &mut tx,
+        auth.tenant_id,
+        retailos_core::ledger::Account::Cash,
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(DayReport {
         date,

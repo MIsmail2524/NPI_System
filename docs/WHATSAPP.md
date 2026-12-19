@@ -8,15 +8,15 @@ Implementation: `crates/server/src/notify.rs` (outbox, sender, webhook), `crates
 3. Add the shop's dedicated WhatsApp number. Copy its **Phone number ID**.
 4. Create a **System user** with a **permanent access token** (permissions `whatsapp_business_messaging`, `whatsapp_business_management`).
 5. Submit the message templates below for approval (category **Utility**, language English; add Urdu versions later).
-6. Webhook: callback URL `https://<api-domain>/v1/webhooks/whatsapp`, verify token = `NPI_WHATSAPP_VERIFY_TOKEN`, subscribe to the `messages` field.
+6. Webhook: callback URL `https://<api-domain>/v1/webhooks/whatsapp`, verify token = `RETAILOS_WHATSAPP_VERIFY_TOKEN`, subscribe to the `messages` field.
 
 ## Server configuration (environment, never in git)
 | Variable | Used by | Purpose |
 |---|---|---|
-| `NPI_WHATSAPP_TOKEN` | worker | Permanent system-user access token |
-| `NPI_WHATSAPP_API_URL` | worker | Default `https://graph.facebook.com/v23.0` (check Meta's current version before going live) |
-| `NPI_WHATSAPP_VERIFY_TOKEN` | API | Any random string; also entered in Meta's webhook settings |
-| `NPI_WHATSAPP_APP_SECRET` | API | App secret; verifies `X-Hub-Signature-256` on webhook calls |
+| `RETAILOS_WHATSAPP_TOKEN` | worker | Permanent system-user access token |
+| `RETAILOS_WHATSAPP_API_URL` | worker | Default `https://graph.facebook.com/v23.0` (check Meta's current version before going live) |
+| `RETAILOS_WHATSAPP_VERIFY_TOKEN` | API | Any random string; also entered in Meta's webhook settings |
+| `RETAILOS_WHATSAPP_APP_SECRET` | API | App secret; verifies `X-Hub-Signature-256` on webhook calls |
 
 Per shop, in the app: owner sets the **phone number ID** (`PUT /v1/settings/whatsapp`) and who receives which event (`PUT /v1/notification-recipients`).
 

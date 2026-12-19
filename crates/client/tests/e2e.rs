@@ -4,13 +4,13 @@
 
 use std::net::SocketAddr;
 
-use npi_client::{BillInput, Client, ClientError, CustomerInput, InstallmentInput};
-use npi_core::ledger::Account;
-use npi_core::schedule::Frequency;
-use npi_core::sync::{BillLine, MarkupData};
-use npi_server::auth::hash_password;
-use npi_server::ledger::balance;
-use npi_server::{AppState, app};
+use retailos_client::{BillInput, Client, ClientError, CustomerInput, InstallmentInput};
+use retailos_core::ledger::Account;
+use retailos_core::schedule::Frequency;
+use retailos_core::sync::{BillLine, MarkupData};
+use retailos_server::auth::hash_password;
+use retailos_server::ledger::balance;
+use retailos_server::{AppState, app};
 use sqlx::PgPool;
 use time::{Date, Month};
 use uuid::Uuid;
@@ -70,7 +70,7 @@ async fn client(shop: &Shop, phone: &str) -> Client {
 }
 
 async fn server_receivable(db: &PgPool, tenant: Uuid, customer: Uuid) -> i64 {
-    let mut tx = npi_server::db::begin_tenant(db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(db, tenant).await.unwrap();
     balance(&mut tx, tenant, Account::CustomerReceivable(customer))
         .await
         .unwrap()
@@ -214,7 +214,7 @@ async fn agents_only_get_their_customers(db: PgPool) {
     agent.record_payment(mine, 900).unwrap();
     agent.sync().await.unwrap();
     assert_eq!(server_receivable(&db, shop.tenant, mine).await, -1_000);
-    let mut tx = npi_server::db::begin_tenant(&db, shop.tenant)
+    let mut tx = retailos_server::db::begin_tenant(&db, shop.tenant)
         .await
         .unwrap();
     assert_eq!(
@@ -320,7 +320,7 @@ async fn shop_operations_sync_and_reports(db: PgPool) {
     // 10,000 bill − 4,000 paid − 1,000 return − 2,000 collected
     assert_eq!(owner.customer(ali).unwrap().unwrap().balance, 3_000);
     assert_eq!(server_receivable(&db, shop.tenant, ali).await, 3_000);
-    let mut tx = npi_server::db::begin_tenant(&db, shop.tenant)
+    let mut tx = retailos_server::db::begin_tenant(&db, shop.tenant)
         .await
         .unwrap();
     // Drawer: 4,000 − 300 + 1,900 = 5,600; counted exactly.
@@ -348,7 +348,7 @@ async fn shop_operations_sync_and_reports(db: PgPool) {
 
 #[sqlx::test(migrations = "../server/migrations")]
 async fn catalog_barcodes_and_local_stock(db: PgPool) {
-    use npi_client::{PackUnitData, ProductData, PurchaseData, PurchaseLine, SupplierData};
+    use retailos_client::{PackUnitData, ProductData, PurchaseData, PurchaseLine, SupplierData};
 
     let shop = start(&db).await;
     let owner = client(&shop, "03000000001").await;

@@ -5,7 +5,7 @@ mod common;
 
 use axum::http::{Method, StatusCode};
 use common::*;
-use npi_server::auth::TokenResponse;
+use retailos_server::auth::TokenResponse;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;

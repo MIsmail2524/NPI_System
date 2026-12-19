@@ -28,15 +28,15 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: npi
-          POSTGRES_PASSWORD: npi_ci_password
-          POSTGRES_DB: npi
+          POSTGRES_USER: retailos
+          POSTGRES_PASSWORD: retailos_ci_password
+          POSTGRES_DB: retailos
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U npi"
+          --health-cmd "pg_isready -U retailos"
           --health-interval 3s --health-timeout 3s --health-retries 20
     env:
-      DATABASE_URL: postgres://npi:npi_ci_password@localhost:5432/npi
+      DATABASE_URL: postgres://retailos:retailos_ci_password@localhost:5432/retailos
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
@@ -97,7 +97,7 @@ jobs:
       - name: Frontend placeholder
         shell: bash
         run: mkdir -p apps/desktop/dist && echo '<!doctype html>' > apps/desktop/dist/index.html
-      - run: cargo check -p npi-desktop --locked
+      - run: cargo check -p retailos-desktop --locked
 
   flutter:
     name: Flutter (${{ matrix.app }})

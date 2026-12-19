@@ -2,7 +2,7 @@
 //! (apps/mobile/test/wire_test.dart). Both sides must accept them unchanged.
 #![allow(clippy::unwrap_used)]
 
-use npi_core::sync::{Mutation, PullResponse, PushItem, VisitOutcome};
+use retailos_core::sync::{Mutation, PullResponse, PushItem, VisitOutcome};
 
 #[test]
 fn push_items_fixture_matches_rust_types() {

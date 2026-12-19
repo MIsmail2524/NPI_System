@@ -1,6 +1,6 @@
 {
-    "name": "npi_customer",
-    "short_name": "npi_customer",
+    "name": "RetailOS",
+    "short_name": "RetailOS",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

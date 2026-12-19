@@ -1,9 +1,9 @@
 //! Installment (qist) sales: persist the sale, plan and dues together, record
 //! payments against a plan, and report plan status.
 
-use npi_core::posting::{self, Sale, Till};
-use npi_core::schedule::{self, Due, Frequency, PlanTerms, ScheduleStatus};
-use npi_core::{CoreError, Paisa};
+use retailos_core::posting::{self, Sale, Till};
+use retailos_core::schedule::{self, Due, Frequency, PlanTerms, ScheduleStatus};
+use retailos_core::{CoreError, Paisa};
 use sqlx::PgConnection;
 use time::Date;
 use uuid::Uuid;

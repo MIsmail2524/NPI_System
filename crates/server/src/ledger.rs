@@ -1,6 +1,6 @@
-//! Persisting journal entries built by `npi_core` rules.
+//! Persisting journal entries built by `retailos_core` rules.
 
-use npi_core::ledger::{Account, EntryKind, JournalEntry, Side};
+use retailos_core::ledger::{Account, EntryKind, JournalEntry, Side};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;

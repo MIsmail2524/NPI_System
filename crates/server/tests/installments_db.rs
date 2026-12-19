@@ -4,14 +4,14 @@
 // Test helpers may panic on unexpected states; that is a test failure.
 #![allow(clippy::unwrap_used)]
 
-use npi_core::Paisa;
-use npi_core::ledger::Account;
-use npi_core::money::Bps;
-use npi_core::posting::Till;
-use npi_core::schedule::{Frequency, Markup, PlanTerms};
-use npi_server::db::begin_tenant;
-use npi_server::installments::{NewPlan, PlanError, create_plan, plan_status, record_payment};
-use npi_server::ledger::{EntryMeta, InsertOutcome, balance, balance_mismatches};
+use retailos_core::Paisa;
+use retailos_core::ledger::Account;
+use retailos_core::money::Bps;
+use retailos_core::posting::Till;
+use retailos_core::schedule::{Frequency, Markup, PlanTerms};
+use retailos_server::db::begin_tenant;
+use retailos_server::installments::{NewPlan, PlanError, create_plan, plan_status, record_payment};
+use retailos_server::ledger::{EntryMeta, InsertOutcome, balance, balance_mismatches};
 use sqlx::PgPool;
 use time::{Date, Month, OffsetDateTime};
 use uuid::Uuid;

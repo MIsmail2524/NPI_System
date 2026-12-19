@@ -80,7 +80,7 @@ SELECT enable_tenant_rls(t) FROM unnest(ARRAY[
 ALTER TABLE notifications NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE tenant_settings NO FORCE ROW LEVEL SECURITY;
 
-GRANT SELECT, INSERT, UPDATE ON orders TO npi_app;
-GRANT SELECT, INSERT ON order_lines TO npi_app;
-GRANT SELECT, INSERT, DELETE ON notification_recipients TO npi_app;
-GRANT SELECT, INSERT, UPDATE ON notifications TO npi_app;
+GRANT SELECT, INSERT, UPDATE ON orders TO retailos_app;
+GRANT SELECT, INSERT ON order_lines TO retailos_app;
+GRANT SELECT, INSERT, DELETE ON notification_recipients TO retailos_app;
+GRANT SELECT, INSERT, UPDATE ON notifications TO retailos_app;

@@ -162,9 +162,9 @@ SELECT enable_tenant_rls(t) FROM unnest(ARRAY[
     'product_barcodes', 'stock_movements', 'stock_balances', 'suppliers', 'purchases', 'purchase_lines'
 ]::regclass[]) AS t;
 
-GRANT SELECT, INSERT, DELETE ON product_barcodes TO npi_app;
-GRANT DELETE ON product_units TO npi_app;
-GRANT SELECT, INSERT ON stock_movements, purchases, purchase_lines TO npi_app;
-GRANT SELECT ON stock_balances TO npi_app;
-GRANT SELECT, INSERT, UPDATE ON suppliers TO npi_app;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO npi_app;
+GRANT SELECT, INSERT, DELETE ON product_barcodes TO retailos_app;
+GRANT DELETE ON product_units TO retailos_app;
+GRANT SELECT, INSERT ON stock_movements, purchases, purchase_lines TO retailos_app;
+GRANT SELECT ON stock_balances TO retailos_app;
+GRANT SELECT, INSERT, UPDATE ON suppliers TO retailos_app;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO retailos_app;

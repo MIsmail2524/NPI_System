@@ -16,4 +16,4 @@ CREATE TRIGGER plan_payments_append_only
     FOR EACH ROW EXECUTE FUNCTION forbid_change();
 
 SELECT enable_tenant_rls('plan_payments');
-GRANT SELECT, INSERT ON plan_payments TO npi_app;
+GRANT SELECT, INSERT ON plan_payments TO retailos_app;

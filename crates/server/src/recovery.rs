@@ -1,9 +1,9 @@
 //! Recovery: who should pay today (credit schedules, installment dues,
 //! promises) and the WhatsApp payment reminders built from that list.
 
-use npi_core::Paisa;
-use npi_core::recovery::due_status;
-use npi_core::schedule::Frequency;
+use retailos_core::Paisa;
+use retailos_core::recovery::due_status;
+use retailos_core::schedule::Frequency;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool};
 use time::Date;

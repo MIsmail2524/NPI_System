@@ -1,4 +1,4 @@
-//! NPI System API server.
+//! RetailOS API server.
 
 pub mod admin;
 pub mod auth;
@@ -33,9 +33,9 @@ pub struct ChangeHint {
 /// WhatsApp webhook secrets (from the environment; never stored in code).
 #[derive(Clone, Default)]
 pub struct WebhookConfig {
-    /// `NPI_WHATSAPP_VERIFY_TOKEN`: echoed back to Meta when subscribing.
+    /// `RETAILOS_WHATSAPP_VERIFY_TOKEN`: echoed back to Meta when subscribing.
     pub verify_token: Option<String>,
-    /// `NPI_WHATSAPP_APP_SECRET`: checks `X-Hub-Signature-256`.
+    /// `RETAILOS_WHATSAPP_APP_SECRET`: checks `X-Hub-Signature-256`.
     pub app_secret: Option<String>,
 }
 
@@ -43,8 +43,8 @@ impl WebhookConfig {
     pub fn from_env() -> Self {
         let get = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
         Self {
-            verify_token: get("NPI_WHATSAPP_VERIFY_TOKEN"),
-            app_secret: get("NPI_WHATSAPP_APP_SECRET"),
+            verify_token: get("RETAILOS_WHATSAPP_VERIFY_TOKEN"),
+            app_secret: get("RETAILOS_WHATSAPP_APP_SECRET"),
         }
     }
 }
@@ -55,7 +55,7 @@ pub struct AppState {
     pub db: PgPool,
     pub changes: broadcast::Sender<ChangeHint>,
     pub webhook: WebhookConfig,
-    /// `NPI_ADMIN_TOKEN` (at least 32 characters) enables `/v1/admin/*`.
+    /// `RETAILOS_ADMIN_TOKEN` (at least 32 characters) enables `/v1/admin/*`.
     pub admin_token: Option<String>,
 }
 
@@ -66,7 +66,7 @@ impl AppState {
             db,
             changes,
             webhook: WebhookConfig::from_env(),
-            admin_token: std::env::var("NPI_ADMIN_TOKEN")
+            admin_token: std::env::var("RETAILOS_ADMIN_TOKEN")
                 .ok()
                 .filter(|t| t.len() >= 32),
         }

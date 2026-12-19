@@ -1,5 +1,5 @@
-//! Platform operator API (the business selling NPI System), protected by
-//! `NPI_ADMIN_TOKEN`. Not available to any shop account.
+//! Platform operator API (the business selling RetailOS), protected by
+//! `RETAILOS_ADMIN_TOKEN`. Not available to any shop account.
 
 use axum::Json;
 use axum::extract::{FromRequestParts, Path, State};

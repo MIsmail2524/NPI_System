@@ -1,5 +1,5 @@
 [package]
-name = "npi-worker"
+name = "retailos-worker"
 description = "Background jobs: WhatsApp notification sender"
 version.workspace = true
 edition.workspace = true
@@ -10,7 +10,7 @@ rust-version.workspace = true
 [dependencies]
 anyhow = "1.0.105"
 dotenvy = "0.15.7"
-npi-server = { path = "../server" }
+retailos-server = { path = "../server" }
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres"] }
 tokio = { version = "1.54.2", features = ["full"] }
 tracing = "0.1.45"

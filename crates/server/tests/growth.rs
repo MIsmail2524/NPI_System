@@ -7,7 +7,7 @@ mod common;
 use axum::Router;
 use axum::http::{Method, StatusCode};
 use common::*;
-use npi_server::sync::PushResponse;
+use retailos_server::sync::PushResponse;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::format_description::well_known::Rfc3339;
@@ -242,7 +242,10 @@ async fn recovery_schedule_reminders_and_summary(db: PgPool) {
     );
 
     // The worker job only runs for shops that turned reminders on.
-    assert_eq!(npi_server::recovery::run_reminders(&db).await.unwrap(), 0);
+    assert_eq!(
+        retailos_server::recovery::run_reminders(&db).await.unwrap(),
+        0
+    );
 
     // The agent collects: the customer drops off today's list.
     let r = push(

@@ -322,9 +322,9 @@ SELECT enable_tenant_rls(t) FROM unnest(ARRAY[
 ]::regclass[]) AS t;
 
 GRANT SELECT, INSERT, UPDATE ON users, customers, products, product_units, installment_plans
-    TO npi_app;
+    TO retailos_app;
 -- Append-only tables: no UPDATE/DELETE grants at all.
-GRANT SELECT, INSERT ON journal_entries, postings, installment_dues, audit_log TO npi_app;
+GRANT SELECT, INSERT ON journal_entries, postings, installment_dues, audit_log TO retailos_app;
 -- Balance cache is written only by the SECURITY DEFINER posting trigger.
-GRANT SELECT ON account_balances TO npi_app;
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO npi_app;
+GRANT SELECT ON account_balances TO retailos_app;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO retailos_app;

@@ -7,10 +7,10 @@ mod common;
 use axum::Router;
 use axum::http::{Method, StatusCode};
 use common::*;
-use npi_core::ledger::Account;
-use npi_server::admin;
-use npi_server::ledger::{balance, balance_mismatches};
-use npi_server::sync::PushResponse;
+use retailos_core::ledger::Account;
+use retailos_server::admin;
+use retailos_server::ledger::{balance, balance_mismatches};
+use retailos_server::sync::PushResponse;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -57,7 +57,7 @@ fn statuses(r: &PushResponse) -> Vec<String> {
 }
 
 async fn bal(db: &PgPool, tenant: Uuid, account: Account) -> i64 {
-    let mut tx = npi_server::db::begin_tenant(db, tenant).await.unwrap();
+    let mut tx = retailos_server::db::begin_tenant(db, tenant).await.unwrap();
     balance(&mut tx, tenant, account).await.unwrap()
 }
 

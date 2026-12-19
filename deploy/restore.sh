@@ -4,8 +4,8 @@
 # Never restores over the live database.
 set -eu
 backup=$1; identity=$2; target=$3
-if [ "$target" = "npi" ]; then
-    echo "refusing to restore over the live database 'npi'" >&2
+if [ "$target" = "retailos" ]; then
+    echo "refusing to restore over the live database 'retailos'" >&2
     exit 1
 fi
 createdb "$target"

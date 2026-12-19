@@ -1,11 +1,11 @@
-//! HTTP client for the NPI API. Keeps tokens in memory and refreshes once
+//! HTTP client for the RetailOS API. Keeps tokens in memory and refreshes once
 //! on an expired access token.
 
 use std::sync::Mutex;
 use std::time::Duration;
 
-use npi_core::sync::{PullResponse, PushItem, PushResponse};
 use reqwest::{Method, StatusCode};
+use retailos_core::sync::{PullResponse, PushItem, PushResponse};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;

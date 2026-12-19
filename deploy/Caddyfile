@@ -1,5 +1,5 @@
-# TLS certificates are obtained automatically for NPI_DOMAIN.
-{$NPI_DOMAIN} {
+# TLS certificates are obtained automatically for RETAILOS_DOMAIN.
+{$RETAILOS_DOMAIN} {
 	encode zstd gzip
 	request_body {
 		max_size 4MB

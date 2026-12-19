@@ -32,7 +32,7 @@ Returns changes with `seq > since` in order (max 1,000), plus `latest_seq` and `
 
 Each change also carries:
 - `customer_id`: the customer it concerns.
-- `delta`: its effect on what that customer owes, in paisa, computed by the server with `npi-core`. Mobile clients add these integers instead of re-implementing money rules.
+- `delta`: its effect on what that customer owes, in paisa, computed by the server with `retailos-core`. Mobile clients add these integers instead of re-implementing money rules.
 
 Agents receive only changes about customers assigned to them.
 

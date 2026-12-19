@@ -23,7 +23,7 @@ db-reset: ## Drop, recreate and migrate the dev database
 	cd crates/server && sqlx database reset -y
 
 server: ## Run the API server
-	cargo run -p npi-server
+	cargo run -p retailos-server
 
 desktop: ## Run the desktop app in dev mode
 	cd apps/desktop && pnpm tauri dev

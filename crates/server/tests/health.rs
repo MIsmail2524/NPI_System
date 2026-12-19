@@ -8,7 +8,7 @@ use axum::{
     http::{Request, StatusCode},
 };
 use http_body_util::BodyExt;
-use npi_server::{AppState, app};
+use retailos_server::{AppState, app};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
@@ -28,7 +28,7 @@ async fn health_is_ok_when_database_is_reachable(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ok");
     assert_eq!(body["database"], "ok");
-    assert_eq!(body["version"], npi_core::VERSION);
+    assert_eq!(body["version"], retailos_core::VERSION);
 }
 
 #[tokio::test]

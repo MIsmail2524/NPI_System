@@ -1,6 +1,6 @@
 -- Foundations: application role, tenant context helper, tenants table.
 --
--- The API connects as `npi_app`, which is NOT the table owner, so row-level
+-- The API connects as `retailos_app`, which is NOT the table owner, so row-level
 -- security always applies to it. Each transaction sets the tenant with
 --   SELECT set_config('app.tenant_id', '<uuid>', true);
 -- When the setting is missing, app_current_tenant() is NULL and every
@@ -9,7 +9,7 @@
 -- Roles are cluster-wide and parallel test databases may race to create it.
 DO $$
 BEGIN
-    CREATE ROLE npi_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+    CREATE ROLE retailos_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
 EXCEPTION
     WHEN duplicate_object OR unique_violation THEN NULL;
 END
@@ -35,6 +35,6 @@ CREATE POLICY tenant_isolation ON tenants
     USING (id = app_current_tenant())
     WITH CHECK (id = app_current_tenant());
 
-GRANT USAGE ON SCHEMA public TO npi_app;
-GRANT SELECT, UPDATE ON tenants TO npi_app;
-GRANT EXECUTE ON FUNCTION app_current_tenant() TO npi_app;
+GRANT USAGE ON SCHEMA public TO retailos_app;
+GRANT SELECT, UPDATE ON tenants TO retailos_app;
+GRANT EXECUTE ON FUNCTION app_current_tenant() TO retailos_app;

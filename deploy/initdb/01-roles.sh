@@ -4,9 +4,9 @@
 # applies to it (see crates/server/tests/prod_roles.rs).
 set -eu
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<SQL
-CREATE ROLE npi_owner LOGIN PASSWORD '${NPI_OWNER_DB_PASSWORD}' NOSUPERUSER CREATEROLE NOBYPASSRLS;
-CREATE DATABASE npi OWNER npi_owner;
+CREATE ROLE retailos_owner LOGIN PASSWORD '${RETAILOS_OWNER_DB_PASSWORD}' NOSUPERUSER CREATEROLE NOBYPASSRLS;
+CREATE DATABASE retailos OWNER retailos_owner;
 SQL
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname npi <<SQL
-ALTER SCHEMA public OWNER TO npi_owner;
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname retailos <<SQL
+ALTER SCHEMA public OWNER TO retailos_owner;
 SQL

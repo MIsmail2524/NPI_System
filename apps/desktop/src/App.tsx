@@ -104,7 +104,7 @@ function App() {
   return (
     <div className="shell">
       <header>
-        <strong>NPI System</strong>
+        <strong>RetailOS</strong>
         <nav aria-label="Sections">
           {TABS.map((t) => (
             <button

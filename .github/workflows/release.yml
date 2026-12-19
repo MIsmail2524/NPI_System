@@ -25,8 +25,8 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/npi-server:${{ github.ref_name }}
-            ghcr.io/${{ github.repository_owner }}/npi-server:latest
+            ghcr.io/${{ github.repository_owner }}/retailos-server:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/retailos-server:latest
 
   performance:
     name: Performance (release build)
@@ -35,21 +35,21 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: npi
-          POSTGRES_PASSWORD: npi_ci_password
-          POSTGRES_DB: npi
+          POSTGRES_USER: retailos
+          POSTGRES_PASSWORD: retailos_ci_password
+          POSTGRES_DB: retailos
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U npi" --health-interval 3s --health-timeout 3s --health-retries 20
+          --health-cmd "pg_isready -U retailos" --health-interval 3s --health-timeout 3s --health-retries 20
     env:
-      DATABASE_URL: postgres://npi:npi_ci_password@localhost:5432/npi
+      DATABASE_URL: postgres://retailos:retailos_ci_password@localhost:5432/retailos
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: 1,000 changes push/pull and 100k customer search (targets in docs/PERFORMANCE.md)
         run: |
-          cargo test --release --locked -p npi-server --test sync_api thousand_changes -- --nocapture
-          cargo test --release --locked -p npi-client --test search_perf -- --nocapture
+          cargo test --release --locked -p retailos-server --test sync_api thousand_changes -- --nocapture
+          cargo test --release --locked -p retailos-client --test search_perf -- --nocapture
 
   desktop-windows:
     name: Desktop installer (Windows)
@@ -104,7 +104,7 @@ jobs:
           echo "$KEYSTORE" | base64 -d > android/app/release.jks
           printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
-      - run: flutter build apk --release --dart-define=NPI_API_URL=${{ vars.NPI_API_URL }}
+      - run: flutter build apk --release --dart-define=RETAILOS_API_URL=${{ vars.RETAILOS_API_URL }}
       - uses: actions/upload-artifact@v4
         with:
           name: android-${{ matrix.app }}

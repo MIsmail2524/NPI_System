@@ -54,8 +54,8 @@ SELECT enable_tenant_rls('sessions');
 ALTER TABLE devices NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE sessions NO FORCE ROW LEVEL SECURITY;
 
-GRANT SELECT, INSERT, UPDATE ON devices, sessions TO npi_app;
-GRANT UPDATE (failed_logins, locked_until) ON users TO npi_app;
+GRANT SELECT, INSERT, UPDATE ON devices, sessions TO retailos_app;
+GRANT UPDATE (failed_logins, locked_until) ON users TO retailos_app;
 
 -- Login lookup: resolves the shop, sets the tenant context for the rest of
 -- the transaction, and returns the user (if any).
@@ -135,6 +135,6 @@ $$;
 REVOKE ALL ON FUNCTION auth_find_user(text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION auth_access(bytea) FROM PUBLIC;
 REVOKE ALL ON FUNCTION auth_refresh_lookup(bytea) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth_find_user(text, text) TO npi_app;
-GRANT EXECUTE ON FUNCTION auth_access(bytea) TO npi_app;
-GRANT EXECUTE ON FUNCTION auth_refresh_lookup(bytea) TO npi_app;
+GRANT EXECUTE ON FUNCTION auth_find_user(text, text) TO retailos_app;
+GRANT EXECUTE ON FUNCTION auth_access(bytea) TO retailos_app;
+GRANT EXECUTE ON FUNCTION auth_refresh_lookup(bytea) TO retailos_app;

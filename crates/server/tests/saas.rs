@@ -14,9 +14,9 @@ use uuid::Uuid;
 const ADMIN_TOKEN: &str = "admin-token-for-tests-0123456789abcdef";
 
 fn admin_app(db: &PgPool) -> Router {
-    let mut state = npi_server::AppState::new(db.clone());
+    let mut state = retailos_server::AppState::new(db.clone());
     state.admin_token = Some(ADMIN_TOKEN.into());
-    npi_server::app(state)
+    retailos_server::app(state)
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -369,7 +369,7 @@ async fn platform_admin_creates_lists_and_suspends_shops(db: PgPool) {
     assert_eq!(list.as_array().unwrap().len(), 1);
     assert_eq!(list[0]["plan"], "pro");
 
-    // Without NPI_ADMIN_TOKEN the admin API does not exist.
+    // Without RETAILOS_ADMIN_TOKEN the admin API does not exist.
     let (plain, _) = router(db);
     assert_eq!(
         call(

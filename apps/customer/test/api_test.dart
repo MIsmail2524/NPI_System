@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:npi_customer/src/api.dart';
-import 'package:npi_customer/src/money.dart';
+import 'package:retailos_customer/src/api.dart';
+import 'package:retailos_customer/src/money.dart';
 
 void main() {
   test('sign in, statement, order and sign out', () async {

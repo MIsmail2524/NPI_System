@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:npi_recovery/src/wire.dart';
+import 'package:retailos_recovery/src/wire.dart';
 
 dynamic fixture(String name) => jsonDecode(
   File('../../crates/core/tests/fixtures/$name').readAsStringSync(),

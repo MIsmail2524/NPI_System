@@ -12,13 +12,13 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Result<Self> {
-        let bind_addr = env_or("NPI_BIND_ADDR", "127.0.0.1:8080")
+        let bind_addr = env_or("RETAILOS_BIND_ADDR", "127.0.0.1:8080")
             .parse()
-            .context("NPI_BIND_ADDR must be host:port")?;
+            .context("RETAILOS_BIND_ADDR must be host:port")?;
         let database_url = std::env::var("DATABASE_URL").context("DATABASE_URL is required")?;
-        let db_max_connections = env_or("NPI_DB_MAX_CONNECTIONS", "10")
+        let db_max_connections = env_or("RETAILOS_DB_MAX_CONNECTIONS", "10")
             .parse()
-            .context("NPI_DB_MAX_CONNECTIONS must be a positive integer")?;
+            .context("RETAILOS_DB_MAX_CONNECTIONS must be a positive integer")?;
         Ok(Self {
             bind_addr,
             database_url,

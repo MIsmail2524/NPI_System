@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:npi_recovery/src/api.dart';
-import 'package:npi_recovery/src/location.dart';
-import 'package:npi_recovery/src/store.dart';
-import 'package:npi_recovery/src/sync.dart';
-import 'package:npi_recovery/src/wire.dart';
+import 'package:retailos_recovery/src/api.dart';
+import 'package:retailos_recovery/src/location.dart';
+import 'package:retailos_recovery/src/store.dart';
+import 'package:retailos_recovery/src/sync.dart';
+import 'package:retailos_recovery/src/wire.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const customerId = '0190f8a4-0000-7000-8000-0000000000c1';

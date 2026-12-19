@@ -39,5 +39,5 @@ SELECT enable_tenant_rls(t) FROM unnest(ARRAY[
     'tenant_counters', 'changes', 'sync_receipts'
 ]::regclass[]) AS t;
 
-GRANT SELECT, INSERT, UPDATE ON tenant_counters TO npi_app;
-GRANT SELECT, INSERT ON changes, sync_receipts TO npi_app;
+GRANT SELECT, INSERT, UPDATE ON tenant_counters TO retailos_app;
+GRANT SELECT, INSERT ON changes, sync_receipts TO retailos_app;

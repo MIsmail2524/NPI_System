@@ -4,8 +4,8 @@
 
 use std::time::{Duration, Instant};
 
-use npi_client::Store;
-use npi_core::sync::CustomerData;
+use retailos_client::Store;
+use retailos_core::sync::CustomerData;
 use uuid::Uuid;
 
 #[test]

@@ -1,7 +1,7 @@
 -- Phase 4: recovery visits and the balance effect of each sync change.
 
 -- What the change does to the customer's balance (paisa), computed by the
--- server with npi-core, so mobile clients need no money rules of their own.
+-- server with retailos-core, so mobile clients need no money rules of their own.
 ALTER TABLE changes ADD COLUMN delta bigint;
 
 CREATE TABLE visits (
@@ -33,4 +33,4 @@ CREATE TRIGGER visits_append_only
     FOR EACH ROW EXECUTE FUNCTION forbid_change();
 
 SELECT enable_tenant_rls('visits');
-GRANT SELECT, INSERT ON visits TO npi_app;
+GRANT SELECT, INSERT ON visits TO retailos_app;
