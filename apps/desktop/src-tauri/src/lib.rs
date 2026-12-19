@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use npi_client::{
     BillInput, Client, ClientError, CustomerInput, CustomerRow, InstallmentInput, PaymentMethod,
-    ProductData, ProductRow, PurchaseData, RejectedItem, StatementLine, Status, SupplierData,
-    SupplierRow, SyncReport,
+    ProductData, ProductRow, PurchaseData, RejectedItem, StatementLine, Status, StockMoveData,
+    SupplierData, SupplierRow, SyncReport,
 };
 use npi_core::Paisa;
 use npi_core::money::Bps;
@@ -402,6 +402,11 @@ fn save_product(client: State<'_, Shared>, product: ProductData) -> Result<Uuid,
 }
 
 #[tauri::command]
+fn move_stock(client: State<'_, Shared>, stock_move: StockMoveData) -> Result<Uuid, String> {
+    client.move_stock(stock_move).map_err(msg)
+}
+
+#[tauri::command]
 fn adjust_stock(
     client: State<'_, Shared>,
     product_id: Uuid,
@@ -450,6 +455,14 @@ const ONLINE_PATHS: &[&str] = &[
     "/v1/notifications",
     "/v1/notification-recipients",
     "/v1/settings/whatsapp",
+    "/v1/stock/movements",
+    "/v1/recovery/today",
+    "/v1/recovery/summary",
+    "/v1/reports/insights",
+    "/v1/campaigns",
+    "/v1/reminders/run",
+    "/v1/tasks",
+    "/v1/customers",
 ];
 
 #[tauri::command]
@@ -535,6 +548,7 @@ pub fn run() {
             product_by_code,
             save_product,
             adjust_stock,
+            move_stock,
             suppliers,
             save_supplier,
             record_purchase,
