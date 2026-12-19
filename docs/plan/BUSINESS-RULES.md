@@ -66,3 +66,7 @@ Every item marked ⚙ is a **per-tenant setting**, so other shops can choose dif
 
 ## SaaS (later)
 - Any retail shop, not only hardware. Monthly subscription per branch, with a user limit per plan (to be finalised in Phase 8).
+
+## Candela migration (owner decisions, 2026-12-20)
+- Sales with impossible dates (in the future, e.g. year 2120) are **skipped** and listed in the import report.
+- Walk-in buyers from old sales (about 5,900 names) are **not** turned into customers. They stay in the read-only sales history only.
