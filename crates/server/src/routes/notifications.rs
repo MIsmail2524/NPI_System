@@ -285,6 +285,28 @@ pub async fn set_order_status(
     if updated == 0 {
         return Err(ApiError::NotFound);
     }
+    if body.status == "fulfilled" {
+        // Tell the customer the order is ready (if we have their number).
+        let row: Option<(i64, String, Option<String>)> = sqlx::query_as(
+            "SELECT o.number, c.name, c.phone FROM orders o JOIN customers c ON c.id = o.customer_id
+              WHERE o.id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some((number, name, Some(phone))) = row {
+            crate::notify::enqueue(
+                &mut tx,
+                auth.tenant_id,
+                id,
+                "order_ready",
+                &phone,
+                "order_ready",
+                &[name, number.to_string()],
+            )
+            .await?;
+        }
+    }
     audit(
         &mut tx,
         auth.tenant_id,

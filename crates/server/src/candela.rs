@@ -457,6 +457,7 @@ fn plan(dir: &Path, report: &mut CandelaReport) -> Result<Plan, AdminError> {
                     t.get(row, "status").map(str::to_lowercase).as_deref(),
                     Some("0" | "false" | "inactive" | "n")
                 ),
+                reorder_level: None,
             };
             if let Some(c) = &code {
                 code_to_product.insert(c.clone(), id);
