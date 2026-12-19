@@ -2327,8 +2327,10 @@ dependencies = [
  "csv",
  "dotenvy",
  "getrandom 0.4.4",
+ "hmac",
  "http-body-util",
  "npi-core",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",
@@ -2348,6 +2350,10 @@ name = "npi-worker"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "dotenvy",
+ "npi-server",
+ "sqlx",
+ "tokio",
  "tracing",
  "tracing-subscriber",
 ]

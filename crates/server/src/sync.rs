@@ -146,6 +146,9 @@ async fn check_customer(
             .bind(id)
             .fetch_optional(&mut *conn)
             .await?;
+    if auth.role == Role::Customer && id != auth.user_id {
+        return Err(reject("customer not found"));
+    }
     match assigned {
         None => Err(reject("customer not found")),
         Some(agent) if auth.role == Role::Agent && agent != Some(auth.user_id) => {
@@ -168,6 +171,10 @@ async fn apply(
         device_id: Some(auth.device_id),
         memo: None,
     };
+    // Customers may only place orders for themselves; nothing that moves money.
+    if auth.role == Role::Customer && !matches!(item.mutation, Mutation::Order(_)) {
+        return Err(reject("not allowed from the customer app"));
+    }
     match &item.mutation {
         Mutation::CustomerUpsert(c) => {
             require(auth, STAFF)?;
@@ -206,6 +213,14 @@ async fn apply(
             )
             .map_err(|e| reject(e.to_string()))?;
             insert_entry(conn, &entry, &meta).await?;
+            payment_messages(
+                conn,
+                auth,
+                p.payment_id,
+                p.customer_id,
+                Paisa::new(p.amount),
+            )
+            .await?;
             Ok(Applied {
                 entity: "journal_entry",
                 entity_id: p.payment_id,
@@ -258,11 +273,23 @@ async fn apply(
                 &meta,
             )
             .await?;
+            payment_messages(conn, auth, p.payment_id, customer, Paisa::new(p.amount)).await?;
             Ok(Applied {
                 entity: "journal_entry",
                 entity_id: p.payment_id,
                 op: "insert",
                 customer_id: Some(customer),
+            })
+        }
+        Mutation::Order(o) => {
+            o.validate().map_err(|e| reject(e.to_string()))?;
+            check_customer(conn, auth, o.customer_id).await?;
+            place_order(conn, auth, o).await?;
+            Ok(Applied {
+                entity: "order",
+                entity_id: o.order_id,
+                op: "insert",
+                customer_id: Some(o.customer_id),
             })
         }
         Mutation::Visit(v) => {
@@ -504,6 +531,108 @@ async fn apply(
             })
         }
     }
+}
+
+/// WhatsApp receipt to the customer and a note to the shop's configured
+/// recipients, queued in the same transaction as the payment.
+async fn payment_messages(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    payment_id: Uuid,
+    customer_id: Uuid,
+    amount: Paisa,
+) -> Result<(), ItemError> {
+    let (name, phone): (String, Option<String>) =
+        sqlx::query_as("SELECT name, phone FROM customers WHERE id = $1")
+            .bind(customer_id)
+            .fetch_one(&mut *conn)
+            .await?;
+    let balance = account_balance(conn, auth, Account::CustomerReceivable(customer_id)).await?;
+    let params = [name, amount.to_string(), balance.to_string()];
+    if let Some(phone) = phone {
+        crate::notify::enqueue(
+            conn,
+            auth.tenant_id,
+            payment_id,
+            "payment_received",
+            &phone,
+            "payment_receipt",
+            &params,
+        )
+        .await?;
+    }
+    crate::notify::enqueue_for_event(
+        conn,
+        auth.tenant_id,
+        payment_id,
+        "payment_received",
+        "payment_receipt",
+        &params,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Store an order and tell the shop on WhatsApp.
+async fn place_order(
+    conn: &mut PgConnection,
+    auth: &AuthUser,
+    o: &OrderData,
+) -> Result<i64, ItemError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('orders' || $1::text))")
+        .bind(auth.tenant_id)
+        .execute(&mut *conn)
+        .await?;
+    let number: i64 = sqlx::query_scalar("SELECT coalesce(max(number), 0) + 1 FROM orders")
+        .fetch_one(&mut *conn)
+        .await?;
+    let channel = match auth.role {
+        Role::Agent => "agent",
+        Role::Customer => "customer",
+        _ => "staff",
+    };
+    sqlx::query(
+        "INSERT INTO orders (id, tenant_id, number, customer_id, placed_by, channel, note)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(o.order_id)
+    .bind(auth.tenant_id)
+    .bind(number)
+    .bind(o.customer_id)
+    .bind((auth.role != Role::Customer).then_some(auth.user_id))
+    .bind(channel)
+    .bind(o.note.as_deref().map(str::trim))
+    .execute(&mut *conn)
+    .await?;
+    for (i, line) in o.lines.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO order_lines (tenant_id, order_id, line_no, product_id, description, quantity, unit)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(auth.tenant_id)
+        .bind(o.order_id)
+        .bind(i32::try_from(i + 1).map_err(|_| reject("too many lines"))?)
+        .bind(line.product_id)
+        .bind(line.description.trim())
+        .bind(line.quantity)
+        .bind(line.unit.trim())
+        .execute(&mut *conn)
+        .await?;
+    }
+    let name: String = sqlx::query_scalar("SELECT name FROM customers WHERE id = $1")
+        .bind(o.customer_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    crate::notify::enqueue_for_event(
+        conn,
+        auth.tenant_id,
+        o.order_id,
+        "order_placed",
+        "order_placed",
+        &[number.to_string(), name, o.summary(900), channel.to_owned()],
+    )
+    .await?;
+    Ok(number)
 }
 
 async fn apply_bill(
@@ -757,6 +886,11 @@ pub async fn pull(
     auth: AuthUser,
     Query(q): Query<PullQuery>,
 ) -> ApiResult<Json<PullResponse>> {
+    // The customer app has its own endpoints; customers never see the
+    // shop's change log.
+    if auth.role == Role::Customer {
+        return Err(ApiError::Forbidden);
+    }
     if q.since < 0 {
         return Err(ApiError::BadRequest("since must be >= 0".into()));
     }

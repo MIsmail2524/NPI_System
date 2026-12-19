@@ -7,6 +7,7 @@ pub mod db;
 pub mod error;
 pub mod installments;
 pub mod ledger;
+pub mod notify;
 pub mod routes;
 pub mod sync;
 
@@ -26,17 +27,41 @@ pub struct ChangeHint {
     pub latest_seq: i64,
 }
 
+/// WhatsApp webhook secrets (from the environment; never stored in code).
+#[derive(Clone, Default)]
+pub struct WebhookConfig {
+    /// `NPI_WHATSAPP_VERIFY_TOKEN`: echoed back to Meta when subscribing.
+    pub verify_token: Option<String>,
+    /// `NPI_WHATSAPP_APP_SECRET`: checks `X-Hub-Signature-256`.
+    pub app_secret: Option<String>,
+}
+
+impl WebhookConfig {
+    pub fn from_env() -> Self {
+        let get = |key: &str| std::env::var(key).ok().filter(|v| !v.is_empty());
+        Self {
+            verify_token: get("NPI_WHATSAPP_VERIFY_TOKEN"),
+            app_secret: get("NPI_WHATSAPP_APP_SECRET"),
+        }
+    }
+}
+
 /// Shared state handed to every request handler.
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
     pub changes: broadcast::Sender<ChangeHint>,
+    pub webhook: WebhookConfig,
 }
 
 impl AppState {
     pub fn new(db: PgPool) -> Self {
         let (changes, _) = broadcast::channel(1024);
-        Self { db, changes }
+        Self {
+            db,
+            changes,
+            webhook: WebhookConfig::from_env(),
+        }
     }
 
     /// Transaction scoped to one tenant (see [`db::begin_tenant`]).
@@ -67,7 +92,29 @@ pub fn app(state: AppState) -> Router {
         )
         .route("/reports/day", get(routes::reports::day))
         .route("/reports/promises", get(routes::reports::promises))
-        .route("/reports/dashboard", get(routes::reports::dashboard));
+        .route("/reports/dashboard", get(routes::reports::dashboard))
+        .route(
+            "/notification-recipients",
+            get(routes::notifications::recipients).put(routes::notifications::set_recipients),
+        )
+        .route(
+            "/settings/whatsapp",
+            axum::routing::put(routes::notifications::set_whatsapp),
+        )
+        .route("/notifications", get(routes::notifications::list))
+        .route(
+            "/notifications/{id}/retry",
+            post(routes::notifications::retry),
+        )
+        .route("/orders", get(routes::notifications::orders))
+        .route(
+            "/orders/{id}/status",
+            post(routes::notifications::set_order_status),
+        )
+        .route(
+            "/webhooks/whatsapp",
+            get(routes::notifications::webhook_verify).post(routes::notifications::webhook_receive),
+        );
     Router::new()
         .nest("/v1", v1)
         .layer(TraceLayer::new_for_http())

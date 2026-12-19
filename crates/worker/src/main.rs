@@ -1,7 +1,50 @@
-//! Background worker: notification outbox, scheduled reminders (from Phase 5).
+//! Background worker: sends queued WhatsApp notifications.
+//!
+//! Environment: `DATABASE_URL` (database owner role, not `npi_app`),
+//! `NPI_WHATSAPP_TOKEN` (permanent system-user token from Meta),
+//! `NPI_WHATSAPP_API_URL` (default `https://graph.facebook.com/v23.0`).
 
-fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt().init();
-    tracing::info!("npi-worker has no jobs yet");
-    Ok(())
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use npi_server::notify::{WhatsAppCloud, run_once};
+use sqlx::postgres::PgPoolOptions;
+use tracing_subscriber::EnvFilter;
+
+const BATCH: i64 = 50;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    dotenvy::dotenv().ok();
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .init();
+    let db = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&std::env::var("DATABASE_URL").context("DATABASE_URL is required")?)
+        .await?;
+    let api = std::env::var("NPI_WHATSAPP_API_URL")
+        .unwrap_or_else(|_| "https://graph.facebook.com/v23.0".into());
+    let token = std::env::var("NPI_WHATSAPP_TOKEN")
+        .ok()
+        .filter(|t| !t.is_empty());
+    let Some(token) = token else {
+        tracing::warn!("NPI_WHATSAPP_TOKEN is not set; notifications stay queued until it is");
+        loop {
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        }
+    };
+    let sender = WhatsAppCloud::new(&api, &token)?;
+    tracing::info!("notification worker started");
+    loop {
+        match run_once(&db, &sender, BATCH).await {
+            Ok(report) if report.sent + report.retrying + report.failed > 0 => {
+                tracing::info!(?report, "notifications processed");
+                continue; // more may be waiting
+            }
+            Ok(_) => {}
+            Err(err) => tracing::error!(%err, "notification run failed"),
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
 }
