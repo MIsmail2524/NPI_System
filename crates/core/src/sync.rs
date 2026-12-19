@@ -21,6 +21,12 @@ pub enum Mutation {
     InstallmentPayment(InstallmentPaymentData),
     Bill(BillData),
     Visit(VisitData),
+    SalesReturn(ReturnData),
+    WriteOff(WriteOffData),
+    Expense(ExpenseData),
+    AgentHandover(HandoverData),
+    DayClose(DayCloseData),
+    OpeningBalance(OpeningBalanceData),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,6 +143,86 @@ impl VisitData {
     }
 }
 
+/// Goods returned: either cash refunded or the customer's account reduced.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReturnData {
+    pub return_id: Uuid,
+    pub customer_id: Option<Uuid>,
+    /// Paisa.
+    pub amount: i64,
+    pub refund_cash: bool,
+    pub reason: String,
+}
+
+/// Owner-approved write-off of a customer's debt.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WriteOffData {
+    pub write_off_id: Uuid,
+    pub customer_id: Uuid,
+    /// Paisa.
+    pub amount: i64,
+    pub reason: String,
+}
+
+/// Shop expense paid from the cash drawer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExpenseData {
+    pub expense_id: Uuid,
+    /// Free text, e.g. "Electricity", "Tea", "Rent".
+    pub category: String,
+    /// Paisa.
+    pub amount: i64,
+    pub note: Option<String>,
+}
+
+/// An agent hands collected cash to the shop. The server knows how much the
+/// agent should be holding; any shortage needs the owner.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HandoverData {
+    pub handover_id: Uuid,
+    pub agent_id: Uuid,
+    /// Paisa actually received at the counter.
+    pub counted: i64,
+}
+
+/// Balance carried over from the previous system (owner only). Positive:
+/// the customer owes; negative: the shop holds an advance.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpeningBalanceData {
+    pub entry_id: Uuid,
+    pub customer_id: Uuid,
+    /// Paisa, non-zero.
+    pub amount: i64,
+}
+
+/// End-of-day drawer count.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayCloseData {
+    pub close_id: Uuid,
+    pub business_date: Date,
+    /// Paisa counted in the drawer.
+    pub counted_cash: i64,
+    pub note: Option<String>,
+}
+
+fn positive(amount: i64) -> CoreResult<Paisa> {
+    if amount > 0 {
+        Ok(Paisa::new(amount))
+    } else {
+        Err(CoreError::NonPositiveAmount)
+    }
+}
+
+fn reason_ok(reason: &str) -> CoreResult<()> {
+    let len = reason.trim().chars().count();
+    if len == 0 || len > 500 {
+        return Err(CoreError::Invalid(
+            "a reason is required (max 500 characters)",
+        ));
+    }
+    Ok(())
+}
+
 /// A bill from the counter: cash, credit or partly paid.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BillData {
@@ -230,6 +316,10 @@ impl Mutation {
             Mutation::InstallmentPayment(_) => None,
             Mutation::Bill(b) => b.customer_id,
             Mutation::Visit(v) => Some(v.customer_id),
+            Mutation::SalesReturn(r) => r.customer_id,
+            Mutation::WriteOff(w) => Some(w.customer_id),
+            Mutation::OpeningBalance(o) => Some(o.customer_id),
+            Mutation::Expense(_) | Mutation::AgentHandover(_) | Mutation::DayClose(_) => None,
         }
     }
 
@@ -242,6 +332,12 @@ impl Mutation {
             Mutation::InstallmentPayment(p) => p.payment_id,
             Mutation::Bill(b) => b.bill_id,
             Mutation::Visit(v) => v.visit_id,
+            Mutation::SalesReturn(r) => r.return_id,
+            Mutation::WriteOff(w) => w.write_off_id,
+            Mutation::Expense(e) => e.expense_id,
+            Mutation::AgentHandover(h) => h.handover_id,
+            Mutation::DayClose(d) => d.close_id,
+            Mutation::OpeningBalance(o) => o.entry_id,
         }
     }
 
@@ -252,6 +348,45 @@ impl Mutation {
             Mutation::CustomerUpsert(_) => Ok(Paisa::ZERO),
             Mutation::Visit(v) => {
                 v.validate()?;
+                Ok(Paisa::ZERO)
+            }
+            Mutation::SalesReturn(r) => {
+                reason_ok(&r.reason)?;
+                let amount = positive(r.amount)?;
+                match (r.refund_cash, r.customer_id) {
+                    (true, _) => Ok(Paisa::ZERO),
+                    (false, Some(_)) => amount.checked_neg(),
+                    (false, None) => Err(CoreError::Invalid("return to account needs a customer")),
+                }
+            }
+            Mutation::WriteOff(w) => {
+                reason_ok(&w.reason)?;
+                positive(w.amount)?.checked_neg()
+            }
+            Mutation::Expense(e) => {
+                let len = e.category.trim().chars().count();
+                if len == 0 || len > 60 {
+                    return Err(CoreError::Invalid("expense needs a category"));
+                }
+                positive(e.amount)?;
+                Ok(Paisa::ZERO)
+            }
+            Mutation::AgentHandover(h) => {
+                if h.counted < 0 {
+                    return Err(CoreError::Invalid("counted cash cannot be negative"));
+                }
+                Ok(Paisa::ZERO)
+            }
+            Mutation::OpeningBalance(o) => {
+                if o.amount == 0 {
+                    return Err(CoreError::Invalid("opening balance cannot be zero"));
+                }
+                Ok(Paisa::new(o.amount))
+            }
+            Mutation::DayClose(d) => {
+                if d.counted_cash < 0 {
+                    return Err(CoreError::Invalid("counted cash cannot be negative"));
+                }
                 Ok(Paisa::ZERO)
             }
             Mutation::Payment(PaymentData { amount, .. })
@@ -494,6 +629,39 @@ mod tests {
             .validate()
             .is_err()
         );
+    }
+
+    #[test]
+    fn shop_operation_deltas() {
+        let c = Some(Uuid::nil());
+        let ret = |refund_cash, customer_id| {
+            Mutation::SalesReturn(ReturnData {
+                return_id: Uuid::nil(),
+                customer_id,
+                amount: 400,
+                refund_cash,
+                reason: "Wrong size".into(),
+            })
+            .receivable_delta()
+        };
+        assert_eq!(ret(false, c).unwrap(), Paisa::new(-400));
+        assert_eq!(ret(true, None).unwrap(), Paisa::ZERO);
+        assert!(ret(false, None).is_err());
+        let w = Mutation::WriteOff(WriteOffData {
+            write_off_id: Uuid::nil(),
+            customer_id: Uuid::nil(),
+            amount: 900,
+            reason: " ".into(),
+        });
+        assert!(w.receivable_delta().is_err());
+        let e = Mutation::Expense(ExpenseData {
+            expense_id: Uuid::nil(),
+            category: "Tea".into(),
+            amount: 150,
+            note: None,
+        });
+        assert_eq!(e.receivable_delta().unwrap(), Paisa::ZERO);
+        assert_eq!(e.customer_id(), None);
     }
 
     #[test]
