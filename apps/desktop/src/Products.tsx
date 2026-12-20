@@ -59,13 +59,18 @@ function fromProduct(p: Product): Draft {
 
 export function Products({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [categories, setCategories] = useState<string[]>([]);
   const [rows, setRows] = useState<Product[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    api.searchProducts(query).then(setRows).catch((e) => setMessage(String(e)));
-  }, [query, refreshKey]);
+    api.findProducts(query, category || null).then(setRows).catch((e) => setMessage(String(e)));
+  }, [query, category, refreshKey]);
+  useEffect(() => {
+    api.productCategories().then(setCategories).catch(() => setCategories([]));
+  }, [refreshKey]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -128,8 +133,16 @@ export function Products({ refreshKey, onChanged }: { refreshKey: number; onChan
         <div className="toolbar">
           <input autoFocus type="search" placeholder="Search name, code or category" aria-label="Search products"
             value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button onClick={() => setDraft({ ...empty })}>New product</button>
+          <button onClick={() => setDraft({ ...empty })}>+ New</button>
         </div>
+        <select aria-label="Category" className="category-filter" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
         {message && <p role="status">{message}</p>}
         <ul className="list">
           {rows.map((p) => (
