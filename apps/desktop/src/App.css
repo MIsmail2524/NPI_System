@@ -324,3 +324,6 @@ label.check input { width: auto; }
 .settings label small { margin-top: 2px; }
 .category-filter { margin-bottom: 8px; }
 .sum dt label { white-space: nowrap; }
+.ops-one { max-width: 560px; display: flex; flex-direction: column; gap: 10px; }
+.ops-one .segmented { flex-wrap: wrap; }
+.ops-one .hint { margin: 0; }

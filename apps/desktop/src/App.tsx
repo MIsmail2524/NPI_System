@@ -55,6 +55,7 @@ function App() {
   const go = useCallback((s: Screen) => {
     setScreen(s);
     setHelp(false);
+    window.scrollTo(0, 0);
     // Keyboard users land on the new screen. A screen that focuses its own
     // first box (the scan box on New sale) keeps that focus.
     requestAnimationFrame(() => {
