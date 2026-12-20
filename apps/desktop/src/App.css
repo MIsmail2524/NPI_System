@@ -534,3 +534,21 @@ tbody tr:hover td { background: var(--hover); }
 .login { background: radial-gradient(1200px 600px at 20% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent), var(--bg); }
 .login-card { box-shadow: 0 20px 60px rgb(16 24 40 / 0.15); }
 .brand.big { color: var(--accent-strong); }
+
+/* Avatars, badges, empty states, loading placeholders */
+.avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 0.85rem; }
+.list button { align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; }
+.list button.selected { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-soft); }
+.grow { flex: 1; min-width: 0; }
+.badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
+.owes-badge { background: color-mix(in srgb, var(--owes) 14%, transparent); color: var(--owes); }
+.advance-badge { background: color-mix(in srgb, #2563eb 14%, transparent); color: #2563eb; }
+.clear-badge { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.empty-state { text-align: center; padding: 28px 16px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.empty-state strong { color: var(--fg); font-size: 1.05rem; }
+.empty-state p { margin: 0 0 8px; }
+.empty-icon { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-strong); font-size: 1.4rem; }
+.skeleton { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
+.skeleton span { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--hover), var(--border), var(--hover)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } * { transition: none !important; } }

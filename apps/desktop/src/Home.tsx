@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Dashboard, DayTotals, DueItem, Order, Session } from "./api";
+import { Skeleton } from "./fields";
 import { formatPaisa } from "./money";
 import { Icon } from "./Icon";
 import { allItems, Icon as IconName, Screen } from "./nav";
@@ -102,7 +103,7 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
               {dash && <Figure label="Cash in drawer" value={dash.cash_in_drawer} />}
             </div>
           ) : (
-            <p className="hint">Loading…</p>
+            <Skeleton lines={2} />
           )}
         </section>
       )}
