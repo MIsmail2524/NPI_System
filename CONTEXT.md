@@ -61,6 +61,7 @@
 | 2026-12-19 | Offline client logic lives in `crates/client` (no Tauri dependency) so CI can test it end-to-end; Tauri is a thin command layer | crates/client |
 | 2026-12-19 | Server sends each change's balance effect (`delta`) so the Flutter app needs no money rules | docs/SYNC.md |
 | 2026-12-19 | rusqlite pinned to 0.41 so it shares patched libsqlite3-sys 0.39 with sqlx (one `links = sqlite3` allowed) | crates/client/Cargo.toml |
+| 2026-12-20 | Usability redesign: slice 1 (shell, Home, keys, sale, customers) done; next: other screens, recovery app, Urdu. Preview screens with `.claude/launch.json` (`desktop-ui`) or `VITE_PREVIEW=1 vite build` | docs/plan/ux-redesign.md |
 | 2026-12-20 | Product renamed to **RetailOS** everywhere: crates `retailos-*`, env vars `RETAILOS_*`, DB roles `retailos_app`/`retailos_owner`, app ids `com.retailos.*`. Dev databases must be recreated (`docker compose down -v`). GitHub repo still named `NPI_System` | README.md |
 | 2026-12-20 | `scripts/run.sh` runs everything locally; `scripts/run.sh demo` creates the demo shop (logins in README) | scripts/ |
 | 2026-12-20 | Candela import: skip impossible-dated sales; walk-in buyers stay in history only | BUSINESS-RULES.md |

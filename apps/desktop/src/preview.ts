@@ -1,0 +1,146 @@
+// Browser preview with made-up data, used only by `pnpm dev` outside the
+// desktop shell so screens can be reviewed without the Tauri build. Never
+// part of a release build (see `invoke` in api.ts).
+
+const today = new Date().toISOString().slice(0, 10);
+const id = () => crypto.randomUUID();
+
+const totals = {
+  sales: 4_250_000,
+  discounts: 25_000,
+  credit_given: 900_000,
+  collected_at_shop: 350_000,
+  collected_by_agents: 150_000,
+  agent_handovers: 0,
+  expenses: 120_000,
+  returns: 0,
+  cash_movement: 3_200_000,
+};
+
+const customers = [
+  { id: "c1", name: "Hamza Traders", phone: "03011111111", area: "Saddar", balance: 900_000 },
+  { id: "c2", name: "Usman Khan", phone: "03022222222", area: "Saddar", balance: 0 },
+  { id: "c3", name: "Farah Ahmed", phone: "03033333333", area: "Gulshan", balance: 125_000 },
+  { id: "c4", name: "Zubair Electric", phone: "03044444444", area: "Gulshan", balance: -20_000 },
+];
+
+const products = [
+  ["p1", "Door hinge 4 inch", "1001", "Hardware", 15_000, 108, { name: "dz", factor: 12, price: null }],
+  ["p2", "Wood screws 1 inch (box)", "1002", "Hardware", 25_000, 40, null],
+  ["p3", "PVC pipe 1/2 inch", "1003", "Plumbing", 45_000, 50, null],
+  ["p4", "Water tap (chrome)", "1004", "Plumbing", 120_000, 10, null],
+  ["p5", "LED bulb 12W", "1005", "Electric", 35_000, 48, { name: "box", factor: 10, price: null }],
+  ["p6", "Wall paint 1 litre", "1006", "Paint", 95_000, 4, null],
+].map(([pid, name, code, category, price, stock, pack]) => ({
+  id: pid,
+  name,
+  code,
+  category,
+  base_unit: "pc",
+  retail_price: price,
+  wholesale_price: null,
+  cost_price: Math.round((price as number) * 0.65),
+  pack_units: pack ? [pack] : [],
+  active: true,
+  stock,
+}));
+
+const online: Record<string, unknown> = {
+  "/v1/staff": [
+    { id: "u1", name: "Demo Owner", phone: "03000000001", role: "owner", active: true },
+    { id: "u2", name: "Ali (cashier)", phone: "03000000002", role: "cashier", active: true },
+    { id: "u3", name: "Bilal (agent)", phone: "03000000003", role: "agent", active: true },
+  ],
+  "/v1/recovery/today": [
+    { customer_id: "c1", name: "Hamza Traders", phone: "03011111111", area: "Saddar", agent_id: "u3", balance: 900_000, reason: "schedule", amount_due: 200_000, due_date: today, days_late: 0 },
+    { customer_id: "c3", name: "Farah Ahmed", phone: "03033333333", area: "Gulshan", agent_id: "u3", balance: 125_000, reason: "installment", amount_due: 50_000, due_date: today, days_late: 3 },
+  ],
+  "/v1/recovery/summary": {
+    from: today, to: today, collected: 150_000,
+    by_person: [{ user_id: "u3", name: "Bilal (agent)", role: "agent", collected: 150_000, payments: 1, visits: 3, promises: 1 }],
+    by_day: [{ date: today, collected: 150_000 }],
+  },
+  "/v1/orders": [],
+  "/v1/campaigns": [],
+  "/v1/tasks": [],
+  "/v1/notifications": [],
+  "/v1/notification-recipients": [],
+};
+
+const reports: Record<string, unknown> = {
+  "/v1/reports/dashboard": {
+    today: totals, receivable: 1_025_000, customers_owing: 2, overdue: 50_000, plans_overdue: 1,
+    cash_in_drawer: 3_200_000, agents: [{ agent_id: "u3", name: "Bilal (agent)", holding: 150_000 }], broken_promises: 0,
+  },
+  "/v1/reports/day": { date: today, totals, lines: [], closings: [], cash_balance: 3_200_000 },
+  "/v1/reports/promises": [],
+  "/v1/settings": {
+    shop_name: "Demo Hardware Store", cashier_discount_bps: 200, receipt_header: "", receipt_footer: "Thank you!",
+    receipt_width: 48, payment_reminders: false, reminder_hour: 10,
+  },
+};
+
+export async function previewInvoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  await new Promise((r) => setTimeout(r, 60));
+  const role = new URLSearchParams(location.search).get("role") ?? "owner";
+  switch (cmd) {
+    case "login":
+      return { user_name: role === "cashier" ? "Ali" : role === "agent" ? "Bilal" : "Demo Owner", role, bill_prefix: "D01" };
+    case "status":
+      return { logged_in: true, pending: 0, rejected: 0, cursor: 42 };
+    case "sync_now":
+      return { pushed: 0, rejected: 0, pulled: 0, cursor: 42 };
+    case "rejected":
+      return [];
+    case "search_customers": {
+      const q = String(args.query ?? "").toLowerCase();
+      return customers.filter((c) => c.name.toLowerCase().includes(q));
+    }
+    case "customer":
+      return customers.find((c) => c.id === args.id) ?? null;
+    case "statement":
+      return [
+        { id: id(), kind: "bill", occurred_at: `${today}T09:30:00Z`, delta: 1_050_000, running_balance: 1_050_000, synced: true },
+        { id: id(), kind: "payment", occurred_at: `${today}T15:10:00Z`, delta: -150_000, running_balance: 900_000, synced: true },
+      ];
+    case "search_products": {
+      const q = String(args.query ?? "").toLowerCase();
+      return products.filter((p) => `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q));
+    }
+    case "product_by_code":
+      return products.find((p) => p.code === args.code || `8960000${p.code}` === args.code) ?? null;
+    case "suppliers":
+      return [{ id: "s1", name: "Karachi Hardware Traders", phone: "02134567890", code: null }];
+    case "fetch_report":
+      return reports[String(args.path).split("?")[0]] ?? null;
+    case "online": {
+      const path = String(args.path).split("?")[0];
+      if (path === "/v1/reports/insights") return insights();
+      if (path === "/v1/stock/movements") return [];
+      return online[path] ?? {};
+    }
+    case "get_printer":
+      return null;
+    case "create_bill":
+      return { id: id(), number: "D01-000003" };
+    case "receipt_preview":
+      return ["Demo Hardware Store", "Bill D01-000003", "Total Rs 1,200.00"];
+    default:
+      return id(); // every other command records something and returns its id
+  }
+}
+
+function insights() {
+  return {
+    days: 30,
+    top_products: products.slice(0, 4).map((p, i) => ({ product_id: p.id, name: p.name, category: p.category, quantity: 40 - i * 8, amount: (40 - i * 8) * (p.retail_price as number), stock: p.stock })),
+    not_selling: [products[5]].map((p) => ({ product_id: p.id, name: p.name, category: p.category, quantity: 0, amount: 0, stock: p.stock })),
+    low_stock: [{ product_id: "p6", name: "Wall paint 1 litre", stock: 4, reorder_level: 5 }],
+    stock_value: 18_450_000,
+    top_customers: customers.slice(0, 2).map((c) => ({ customer_id: c.id, name: c.name, phone: c.phone, area: c.area, value: 1_050_000, balance: c.balance })),
+    top_debtors: customers.filter((c) => c.balance > 0).map((c) => ({ customer_id: c.id, name: c.name, phone: c.phone, area: c.area, value: c.balance, balance: c.balance })),
+    inactive_customers: [],
+    new_customers: 4,
+    sales_by_day: Array.from({ length: 14 }, (_, i) => ({ date: `d${i}`, bills: 10 + (i % 5), amount: 2_000_000 + ((i * 7919) % 9) * 300_000 })),
+  };
+}

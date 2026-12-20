@@ -1,65 +1,38 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, Rejected, Session, Status } from "./api";
+import { api, inTauri, Rejected, Session, Status } from "./api";
 import { BillForm } from "./BillForm";
 import { Customers } from "./Customers";
+import { Home } from "./Home";
+import { Icon } from "./Icon";
 import { InstallmentForm } from "./InstallmentForm";
 import { Insights } from "./Insights";
-import { Marketing } from "./Marketing";
-import { Recovery } from "./Recovery";
-import { Stock } from "./Stock";
 import { Login } from "./Login";
+import { Marketing } from "./Marketing";
 import { Messages } from "./Messages";
+import { allItems, HOME, menuFor, Screen, screenForKey } from "./nav";
+import { Operations } from "./Operations";
 import { Orders } from "./Orders";
 import { Products } from "./Products";
 import { Purchases } from "./Purchases";
-import { Staff } from "./Staff";
-import { Operations } from "./Operations";
+import { Recovery } from "./Recovery";
 import { Reports } from "./Reports";
 import { SettingsPage } from "./SettingsPage";
+import { Staff } from "./Staff";
+import { Stock } from "./Stock";
 import "./App.css";
 
-type Tab =
-  | "customers"
-  | "bill"
-  | "installment"
-  | "products"
-  | "purchases"
-  | "stock"
-  | "recovery"
-  | "insights"
-  | "marketing"
-  | "orders"
-  | "operations"
-  | "reports"
-  | "staff"
-  | "messages"
-  | "settings";
-const TABS: { id: Tab; label: string; key: string }[] = [
-  { id: "customers", label: "Customers", key: "1" },
-  { id: "bill", label: "New bill", key: "2" },
-  { id: "installment", label: "Installment sale", key: "3" },
-  { id: "products", label: "Products", key: "4" },
-  { id: "purchases", label: "Purchases", key: "5" },
-  { id: "stock", label: "Stock in/out", key: "s" },
-  { id: "recovery", label: "Recovery", key: "r" },
-  { id: "insights", label: "Insights", key: "i" },
-  { id: "marketing", label: "Reminders & marketing", key: "m" },
-  { id: "orders", label: "Orders", key: "6" },
-  { id: "operations", label: "Cash & returns", key: "7" },
-  { id: "reports", label: "Reports", key: "8" },
-  { id: "staff", label: "Staff", key: "9" },
-  { id: "messages", label: "WhatsApp", key: "0" },
-  { id: "settings", label: "Settings", key: "-" },
-];
+type SyncState = { kind: "ok" | "busy" | "offline"; text: string };
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [tab, setTab] = useState<Tab>("customers");
+  const [screen, setScreen] = useState<Screen>("home");
   const [status, setStatus] = useState<Status | null>(null);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [sync, setSync] = useState<SyncState>({ kind: "busy", text: "Connecting…" });
   const [rejected, setRejected] = useState<Rejected[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [help, setHelp] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
 
   const refresh = useCallback(() => {
     setRefreshKey((k) => k + 1);
@@ -68,28 +41,55 @@ function App() {
   }, []);
 
   const syncNow = useCallback(async () => {
-    setSyncMessage("Syncing…");
+    setSync({ kind: "busy", text: "Syncing…" });
     try {
-      const r = await api.syncNow();
-      setSyncMessage(`Synced: sent ${r.pushed}, received ${r.pulled}${r.rejected ? `, ${r.rejected} rejected` : ""}.`);
-    } catch (err) {
-      setSyncMessage(String(err));
+      await api.syncNow();
+      setSync({ kind: "ok", text: `Synced ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` });
+    } catch {
+      setSync({ kind: "offline", text: "Offline — work is saved on this computer" });
     }
     refresh();
   }, [refresh]);
 
+  const go = useCallback((s: Screen) => {
+    setScreen(s);
+    setHelp(false);
+    // Keyboard users land on the new screen. A screen that focuses its own
+    // first box (the scan box on New sale) keeps that focus.
+    requestAnimationFrame(() => {
+      const main = mainRef.current;
+      if (main && !main.contains(document.activeElement)) main.focus();
+    });
+  }, []);
+
   useEffect(() => {
     if (!session) return;
     void syncNow();
-    const unlisten = [
-      listen("synced", () => refresh()),
-      listen<string>("sync-error", (e) => setSyncMessage(e.payload)),
-    ];
+    const unlisten = inTauri
+      ? [
+          listen("synced", () => {
+            setSync({ kind: "ok", text: `Synced ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` });
+            refresh();
+          }),
+          listen<string>("sync-error", () => setSync({ kind: "offline", text: "Offline — work is saved on this computer" })),
+        ]
+      : [];
     const onKey = (e: KeyboardEvent) => {
-      const t = TABS.find((x) => e.altKey && x.key === e.key);
-      if (t) {
+      if (e.key === "F1") {
         e.preventDefault();
-        setTab(t.id);
+        setHelp((h) => !h);
+        return;
+      }
+      if (e.key === "Escape") setHelp(false);
+      if (e.key === "F5") {
+        e.preventDefault();
+        void syncNow();
+        return;
+      }
+      const target = screenForKey(session.role, e);
+      if (target) {
+        e.preventDefault();
+        go(target);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -97,76 +97,178 @@ function App() {
       window.removeEventListener("keydown", onKey);
       unlisten.forEach((p) => p.then((f) => f()));
     };
-  }, [session, refresh, syncNow]);
+  }, [session, refresh, syncNow, go]);
 
   if (!session) return <Login onLogin={setSession} />;
 
+  const menu = menuFor(session.role);
+  const current = allItems(session.role).find((i) => i.id === screen) ?? HOME;
+  const pending = status?.pending ?? 0;
+  const syncKind = sync.kind === "ok" && pending > 0 ? "busy" : sync.kind;
+  const syncText = sync.kind === "ok" && pending > 0 ? `${pending} waiting to sync` : sync.text;
+
   return (
     <div className="shell">
-      <header>
-        <strong>RetailOS</strong>
-        <nav aria-label="Sections">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              className={tab === t.id ? "active" : ""}
-              aria-current={tab === t.id ? "page" : undefined}
-              onClick={() => setTab(t.id)}
-              title={`Alt+${t.key}`}
-            >
-              {t.label}
-            </button>
+      <aside className="sidebar" aria-label="Main menu">
+        <div className="brand">RetailOS</div>
+        <nav>
+          <MenuButton item={HOME} icon="home" active={screen === "home"} onClick={() => go("home")} />
+          {menu.map((g) => (
+            <div key={g.label} className="group">
+              <div className="group-label">
+                <Icon name={g.icon} />
+                {g.label}
+              </div>
+              {g.items.map((i) => (
+                <MenuButton key={i.id} item={i} active={screen === i.id} onClick={() => go(i.id)} />
+              ))}
+            </div>
           ))}
         </nav>
-        <div className="sync" role="status">
-          <span>{status ? (status.pending > 0 ? `${status.pending} waiting to sync` : "All synced") : ""}</span>
-          <button className="secondary" onClick={() => void syncNow()}>
-            Sync now
-          </button>
-          <span className="who">
-            {session.user_name} · {session.role} · {session.bill_prefix}
-          </span>
-          <button
-            className="secondary"
-            onClick={async () => {
-              await api.logout();
-              setSession(null);
-            }}
-          >
-            Log out
+        <button className="help-link" onClick={() => setHelp(true)}>
+          Keyboard keys <kbd>F1</kbd>
+        </button>
+      </aside>
+
+      <div className="workspace">
+        <header className="topbar">
+          <div>
+            <h1 id="page-title" className="page-title">{current.label}</h1>
+            {current.id !== "home" && <p className="page-hint">{current.hint}</p>}
+          </div>
+          <div className="topbar-right">
+            <button className={`sync-pill ${syncKind}`} onClick={() => void syncNow()} title="Sync now (F5)">
+              <span className="dot" aria-hidden="true" />
+              <span role="status">{syncText}</span>
+            </button>
+            <details className="user-menu">
+              <summary>
+                {session.user_name} <small>{session.role}</small>
+              </summary>
+              <div className="menu-pop">
+                <p>
+                  Counter <strong>{session.bill_prefix}</strong>
+                </p>
+                <button
+                  className="secondary"
+                  onClick={async () => {
+                    await api.logout();
+                    setSession(null);
+                    setScreen("home");
+                  }}
+                >
+                  Log out
+                </button>
+              </div>
+            </details>
+          </div>
+        </header>
+
+        {rejected.length > 0 && (
+          <details className="banner danger">
+            <summary>
+              {rejected.length} change(s) were refused by the server. Open to see why.
+            </summary>
+            <ul>
+              {rejected.map((r) => (
+                <li key={r.idempotency_key}>
+                  {r.kind}: {r.reason}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title">
+          {screen === "home" && <Home session={session} refreshKey={refreshKey} go={go} />}
+          {screen === "sale" && <BillForm onSaved={refresh} />}
+          {screen === "installment" && <InstallmentForm onSaved={refresh} />}
+          {screen === "orders" && <Orders refreshKey={refreshKey} />}
+          {screen === "customers" && <Customers refreshKey={refreshKey} onChanged={refresh} />}
+          {screen === "recovery" && <Recovery refreshKey={refreshKey} />}
+          {screen === "products" && <Products refreshKey={refreshKey} onChanged={refresh} />}
+          {screen === "stock" && <Stock refreshKey={refreshKey} onChanged={refresh} />}
+          {screen === "purchases" && <Purchases onChanged={refresh} />}
+          {screen === "money" && <Operations onChanged={refresh} />}
+          {screen === "reports" && <Reports refreshKey={refreshKey} />}
+          {screen === "insights" && <Insights refreshKey={refreshKey} />}
+          {screen === "marketing" && <Marketing refreshKey={refreshKey} />}
+          {screen === "staff" && <Staff />}
+          {screen === "whatsapp" && <Messages />}
+          {screen === "settings" && <SettingsPage />}
+        </main>
+      </div>
+
+      {help && <KeysHelp role={session.role} onClose={() => setHelp(false)} />}
+    </div>
+  );
+}
+
+function MenuButton({
+  item,
+  icon,
+  active,
+  onClick,
+}: {
+  item: { label: string; key?: string };
+  icon?: "home";
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button className={`menu-item${active ? " active" : ""}`} aria-current={active ? "page" : undefined} onClick={onClick}>
+      {icon && <Icon name={icon} />}
+      <span>{item.label}</span>
+      {item.key && <kbd>{item.key}</kbd>}
+    </button>
+  );
+}
+
+function KeysHelp({ role, onClose }: { role: string; onClose: () => void }) {
+  const order = (k: string) => (k.startsWith("F") ? Number(k.slice(1)) : 0);
+  const keyed = allItems(role)
+    .filter((i) => i.key)
+    .sort((a, b) => order(a.key ?? "") - order(b.key ?? ""));
+  return (
+    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="keys-title" onClick={onClose}>
+      <div className="card dialog" onClick={(e) => e.stopPropagation()}>
+        <h2 id="keys-title">Keyboard keys</h2>
+        <table>
+          <tbody>
+            {keyed.map((i) => (
+              <tr key={i.id}>
+                <td>
+                  <kbd>{i.key}</kbd>
+                </td>
+                <td>{i.label}</td>
+              </tr>
+            ))}
+            <tr>
+              <td>
+                <kbd>F5</kbd>
+              </td>
+              <td>Sync now</td>
+            </tr>
+            <tr>
+              <td>
+                <kbd>F1</kbd>
+              </td>
+              <td>Show or hide this list</td>
+            </tr>
+            <tr>
+              <td>
+                <kbd>Tab</kbd> / <kbd>Enter</kbd>
+              </td>
+              <td>Move between boxes / press the focused button</td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="actions">
+          <button autoFocus onClick={onClose}>
+            Close <kbd>Esc</kbd>
           </button>
         </div>
-      </header>
-      {syncMessage && <p className="sync-message">{syncMessage}</p>}
-      {rejected.length > 0 && (
-        <details className="rejected">
-          <summary>{rejected.length} change(s) were refused by the server — review</summary>
-          <ul>
-            {rejected.map((r) => (
-              <li key={r.idempotency_key}>
-                {r.kind}: {r.reason}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <main>
-        {tab === "customers" && <Customers refreshKey={refreshKey} onChanged={refresh} />}
-        {tab === "bill" && <BillForm onSaved={refresh} />}
-        {tab === "installment" && <InstallmentForm onSaved={refresh} />}
-        {tab === "operations" && <Operations onChanged={refresh} />}
-        {tab === "reports" && <Reports refreshKey={refreshKey} />}
-        {tab === "settings" && <SettingsPage />}
-        {tab === "orders" && <Orders refreshKey={refreshKey} />}
-        {tab === "products" && <Products refreshKey={refreshKey} onChanged={refresh} />}
-        {tab === "purchases" && <Purchases onChanged={refresh} />}
-        {tab === "staff" && <Staff />}
-        {tab === "messages" && <Messages />}
-        {tab === "stock" && <Stock refreshKey={refreshKey} onChanged={refresh} />}
-        {tab === "recovery" && <Recovery refreshKey={refreshKey} />}
-        {tab === "insights" && <Insights refreshKey={refreshKey} />}
-        {tab === "marketing" && <Marketing refreshKey={refreshKey} />}
-      </main>
+      </div>
     </div>
   );
 }

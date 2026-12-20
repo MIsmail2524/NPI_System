@@ -1,5 +1,17 @@
 // Typed wrappers over the Tauri commands in src-tauri/src/lib.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+
+/** True inside the desktop app; false in a plain browser (`pnpm dev` preview). */
+export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  // Fake data only in development or a preview build (VITE_PREVIEW=1), never in a release.
+  if (!inTauri && (import.meta.env.DEV || import.meta.env.VITE_PREVIEW === "1")) {
+    const { previewInvoke } = await import("./preview");
+    return (await previewInvoke(cmd, args)) as T;
+  }
+  return tauriInvoke<T>(cmd, args);
+}
 
 export type Session = { user_name: string; role: string; bill_prefix: string };
 export type Status = { logged_in: boolean; pending: number; rejected: number; cursor: number };
