@@ -18,4 +18,10 @@ void main() {
     expect(formatPaisa(5), 'Rs 0.05');
     expect(formatPaisa(100000000), 'Rs 1,000,000.00');
   });
+
+  test('editable rupee text round-trips', () {
+    expect(rupeeText(123450), '1234.50');
+    expect(rupeeText(5), '0.05');
+    expect(parseRupees(rupeeText(900000)), 900000);
+  });
 }
