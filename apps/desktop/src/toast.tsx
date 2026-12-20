@@ -72,7 +72,7 @@ function ToastView({ toast, onClose }: { toast: Toast; onClose: () => void }) {
 export function friendly(err: unknown): string {
   const text = String(err).replace(/^Error:\s*/, "");
   if (/network|connect|offline|error sending|timed? ?out|dns/i.test(text))
-    return "No internet connection. Work done on this computer is saved and will sync when the connection is back.";
+    return "Cannot reach the server (is the internet off?).";
   if (/401|unauthori[sz]ed|session|log ?in again/i.test(text)) return "You have been signed out. Sign in again; nothing you saved is lost.";
   if (/manager|owner/i.test(text)) return text;
   if (/403|forbidden|not allowed/i.test(text)) return "You are not allowed to do this. Ask a manager or the owner.";

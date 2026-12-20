@@ -291,7 +291,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
         walk_in_name: customer ? null : walkInName.trim() || null,
         walk_in_phone: customer ? null : walkInPhone.trim() || null,
       });
-      let printed = "Not printed. Use Print below if needed.";
+      let printed = "Saved without printing.";
       if (print) {
         printed = await api
           .printReceipt(created.id)
@@ -304,7 +304,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
       onSaved();
       scanRef.current?.focus();
     } catch (err) {
-      toast("error", `Bill not saved: ${friendly(err)}`);
+      toast("error", `Bill not saved. It is still on the screen: press F10 to try again. (${friendly(err)})`);
     } finally {
       setBusy(false);
     }

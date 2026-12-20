@@ -175,7 +175,7 @@ export function Products({ refreshKey, onChanged }: { refreshKey: number; onChan
               <button type="submit">Save</button>
               {draft.id !== NIL && (
                 <button type="button" className="secondary" onClick={() => setAdjusting(rows.find((r) => r.id === draft.id) ?? null)}>
-                  Adjust stock
+                  Change stock…
                 </button>
               )}
               <button type="button" className="secondary" onClick={() => setDraft(null)}>Cancel</button>

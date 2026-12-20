@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, PaymentMethod, Product, Supplier } from "./api";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
 import { FormDialog, MethodChoice, MoneyInput, QtyStepper } from "./fields";
@@ -17,6 +17,12 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
   const [paidBank, setPaidBank] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"supplier" | "pay" | null>(null);
+  const [supplierMissing, setSupplierMissing] = useState(false);
+  const supplierRef = useRef<HTMLSelectElement>(null);
+  const needSupplier = () => {
+    setSupplierMissing(true);
+    supplierRef.current?.focus();
+  };
   const toast = useToast();
 
   const loadSuppliers = () =>
@@ -54,8 +60,9 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
   async function save() {
     const cash = paidCash.trim() ? parseRupees(paidCash) : 0;
     const bank = paidBank.trim() ? parseRupees(paidBank) : 0;
-    if (!supplierId || lines.length === 0 || total === null || cash === null || bank === null) {
-      return setMessage("Choose a supplier, add items and check amounts.");
+    if (!supplierId) return needSupplier();
+    if (lines.length === 0 || total === null || cash === null || bank === null) {
+      return setMessage("Add items and check the quantities and amounts marked in red.");
     }
     try {
       await api.recordPurchase({
@@ -111,9 +118,17 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
   return (
     <section className="card wide">
       <div className="grid">
-        <label>
+        <label className={supplierMissing ? "has-error" : ""}>
           Supplier
-          <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+          <select
+            ref={supplierRef}
+            aria-invalid={supplierMissing}
+            value={supplierId}
+            onChange={(e) => {
+              setSupplierId(e.target.value);
+              setSupplierMissing(false);
+            }}
+          >
             <option value="">Choose…</option>
             {suppliers.map((s) => (
               <option key={s.id} value={s.id}>
@@ -121,6 +136,7 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
               </option>
             ))}
           </select>
+          {supplierMissing && <small className="field-error">Choose the supplier first</small>}
         </label>
         <label>
           Supplier invoice no.
@@ -133,7 +149,7 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
           <button
             type="button"
             className="secondary"
-            onClick={() => (supplierId ? setDialog("pay") : setMessage("Choose the supplier first."))}
+            onClick={() => (supplierId ? setDialog("pay") : needSupplier())}
           >
             Pay supplier
           </button>

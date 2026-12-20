@@ -200,7 +200,7 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
     >
       {confirming && paisa !== null && (
         <Confirm
-          title={`Close ${date}?`}
+          title={`Close the day ${new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}?`}
           confirmLabel="Yes, close the day"
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
@@ -214,7 +214,8 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
               <>
                 {" "}
                 against <strong>{formatPaisa(expected)}</strong> expected
-                {paisa !== expected && <> (difference {formatPaisa(paisa - expected)})</>}
+                {paisa < expected && <> — <strong>{formatPaisa(expected - paisa)} short</strong></>}
+                {paisa > expected && <> — <strong>{formatPaisa(paisa - expected)} extra</strong></>}
               </>
             )}
             . Closing records this count; it cannot be changed afterwards.
@@ -231,7 +232,10 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
         <MoneyInput value={counted} onChange={setCounted} />
       </label>
       {expected !== null && paisa !== null && paisa !== expected && (
-        <p className="owes">Difference {formatPaisa(paisa - expected)} — needs a manager or owner.</p>
+        <p className="owes">
+          ⚠ {paisa < expected ? `${formatPaisa(expected - paisa)} short` : `${formatPaisa(paisa - expected)} extra`}. Count again; if it is
+          right, a manager or owner closes the day.
+        </p>
       )}
       <label>
         Note
