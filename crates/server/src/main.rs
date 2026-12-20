@@ -79,9 +79,12 @@ async fn main() -> Result<()> {
 async fn serve(config: Config, db: sqlx::PgPool) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, "retailos-server listening");
-    axum::serve(listener, app(AppState::new(db)))
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app(AppState::new(db)).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
     Ok(())
 }
 

@@ -10,6 +10,7 @@ pub mod error;
 pub mod installments;
 pub mod ledger;
 pub mod notify;
+pub mod ratelimit;
 pub mod recovery;
 pub mod routes;
 pub mod sync;
@@ -57,6 +58,12 @@ pub struct AppState {
     pub webhook: WebhookConfig,
     /// `RETAILOS_ADMIN_TOKEN` (at least 32 characters) enables `/v1/admin/*`.
     pub admin_token: Option<String>,
+    /// Sign-in and code requests allowed per address per minute
+    /// (`RETAILOS_AUTH_RATE_PER_MIN`, default 30).
+    pub auth_limit: std::sync::Arc<ratelimit::RateLimiter>,
+    /// `RETAILOS_TRUST_PROXY=1` when the API sits behind our own proxy
+    /// (Caddy), so the forwarded client address can be used.
+    pub trust_proxy: bool,
 }
 
 impl AppState {
@@ -69,6 +76,14 @@ impl AppState {
             admin_token: std::env::var("RETAILOS_ADMIN_TOKEN")
                 .ok()
                 .filter(|t| t.len() >= 32),
+            auth_limit: std::sync::Arc::new(ratelimit::RateLimiter::new(
+                std::env::var("RETAILOS_AUTH_RATE_PER_MIN")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(30),
+            )),
+            trust_proxy: std::env::var("RETAILOS_TRUST_PROXY")
+                .is_ok_and(|v| v == "1" || v == "true"),
         }
     }
 
@@ -87,8 +102,6 @@ const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub fn app(state: AppState) -> Router {
     let v1 = Router::new()
         .route("/health", get(routes::health::health))
-        .route("/auth/login", post(auth::login))
-        .route("/auth/refresh", post(auth::refresh))
         .route("/auth/logout", post(auth::logout))
         .route("/me", get(auth::me))
         .route("/sync/push", post(sync::push))
@@ -154,8 +167,6 @@ pub fn app(state: AppState) -> Router {
             "/admin/shops/{code}",
             axum::routing::put(routes::admin::update),
         )
-        .route("/customer/code", post(customer::request_code))
-        .route("/customer/login", post(customer::login))
         .route("/customer/logout", post(customer::logout))
         .route("/customer/statement", get(customer::statement))
         .route(
@@ -166,6 +177,18 @@ pub fn app(state: AppState) -> Router {
             "/webhooks/whatsapp",
             get(routes::notifications::webhook_verify).post(routes::notifications::webhook_receive),
         );
+    // Sign-in and code endpoints get a per-address limit on top of the
+    // per-account lockout.
+    let limited = Router::new()
+        .route("/auth/login", post(auth::login))
+        .route("/auth/refresh", post(auth::refresh))
+        .route("/customer/code", post(customer::request_code))
+        .route("/customer/login", post(customer::login))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            ratelimit::limit_auth,
+        ));
+    let v1 = v1.merge(limited);
     Router::new()
         .nest("/v1", v1)
         .layer(TraceLayer::new_for_http())

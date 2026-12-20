@@ -28,6 +28,9 @@ services:
     environment:
       DATABASE_URL: postgres://retailos_owner:${RETAILOS_OWNER_DB_PASSWORD}@postgres:5432/retailos
       RETAILOS_DB_MAX_CONNECTIONS: "20"
+      # Only Caddy can reach the API (no published port), so its forwarded
+      # client address is trusted for the sign-in rate limit.
+      RETAILOS_TRUST_PROXY: "1"
       RETAILOS_WHATSAPP_VERIFY_TOKEN: ${RETAILOS_WHATSAPP_VERIFY_TOKEN:-}
       RETAILOS_WHATSAPP_APP_SECRET: ${RETAILOS_WHATSAPP_APP_SECRET:-}
       RUST_LOG: info
