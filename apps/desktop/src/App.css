@@ -327,3 +327,4 @@ label.check input { width: auto; }
 .ops-one { max-width: 560px; display: flex; flex-direction: column; gap: 10px; }
 .ops-one .segmented { flex-wrap: wrap; }
 .ops-one .hint { margin: 0; }
+.purchase-save { max-width: 320px; margin-top: 12px; }
