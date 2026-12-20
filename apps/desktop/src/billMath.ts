@@ -42,3 +42,41 @@ export function percentOf(amount: number, bps: number): number {
   const value = Number(rounded);
   return amount < 0 ? -value : value;
 }
+
+export type DiscountUnit = "rs" | "percent";
+
+/**
+ * Discount taken from `base` paisa, typed as rupees or a percent. Empty means
+ * no discount. Returns the paisa off, or a plain-language problem.
+ */
+export function discountOff(base: number, text: string, unit: DiscountUnit): { off: number } | { problem: string } {
+  const t = text.trim();
+  if (t === "") return { off: 0 };
+  if (unit === "percent") {
+    const bps = percentToBps(t);
+    if (bps === null) return { problem: "Percent must be from 0 to 100, like 5 or 2.5" };
+    return { off: percentOf(base, bps) };
+  }
+  const m = /^(\d{1,13})(?:\.(\d{0,2}))?$/.exec(t);
+  if (!m) return { problem: "Amount must be like 50 or 50.50" };
+  const off = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  if (off > base) return { problem: "Discount is more than the amount" };
+  return { off };
+}
+
+/**
+ * Problems and warnings for a payment typed in a box. `problem` blocks saving
+ * (not an amount); `warning` is allowed but worth a second look (more than
+ * owed becomes advance).
+ */
+export function checkPayment(text: string, owed: number): { paisa: number | null; problem?: string; warning?: string } {
+  const t = text.trim();
+  if (t === "") return { paisa: null, problem: "Enter the amount received" };
+  const m = /^(\d{1,13})(?:\.(\d{0,2}))?$/.exec(t);
+  if (!m) return { paisa: null, problem: "Amount must be like 1500 or 1500.50" };
+  const paisa = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  if (paisa <= 0) return { paisa: null, problem: "Amount must be more than zero" };
+  if (owed > 0 && paisa > owed) return { paisa, warning: `This is more than they owe. The extra becomes advance.` };
+  if (owed <= 0) return { paisa, warning: "They owe nothing now. This will be kept as advance." };
+  return { paisa };
+}

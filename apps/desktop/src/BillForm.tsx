@@ -1,8 +1,10 @@
 import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, Customer, PackUnit, Product } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
-import { percentOf, percentToBps, splitPayment } from "./billMath";
+import { discountOff, DiscountUnit, splitPayment } from "./billMath";
+import { cleanMoney, Confirm, DiscountInput, MoneyInput, QtyStepper } from "./fields";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
+import { friendly, useToast } from "./toast";
 
 type Row = {
   key: number;
@@ -11,8 +13,9 @@ type Row = {
   unit: string;
   factor: number;
   price: string;
-  /** Optional item discount, percent text ("5", "2.5"). */
+  /** Optional discount on this line, in rupees or percent. */
   disc: string;
+  discUnit: DiscountUnit;
   /** Set when the line is a catalog product (moves stock). */
   product?: Product;
 };
@@ -34,65 +37,100 @@ function productRow(p: Product, pack: PackUnit | null = null, quantity = "1"): R
     factor: pack ? pack.factor : 1,
     price: rupeeText(unitPrice(p, pack)),
     disc: "",
+    discUnit: "percent",
     product: p,
   };
 }
 
 function freeRow(description: string): Row {
-  return {
-    key: nextKey++,
-    description,
-    quantity: "1",
-    unit: "pc",
-    factor: 1,
-    price: "",
-    disc: "",
-  };
+  return { key: nextKey++, description, quantity: "1", unit: "pc", factor: 1, price: "", disc: "", discUnit: "percent" };
 }
 
-/** Item discount in paisa (0 when the box is empty), or null if invalid. */
-function lineDiscount(r: Row, amount: number): number | null {
-  if (r.disc.trim() === "") return 0;
-  const bps = percentToBps(r.disc);
-  return bps === null ? null : percentOf(amount, bps);
-}
+type Line = { gross: number | null; off: number; problem: string | null };
 
-function lineAmount(r: Row): number | null {
+/** Amount of one line, its discount, and what is wrong with it (if anything). */
+function lineOf(r: Row): Line {
+  if (!r.description.trim()) return { gross: null, off: 0, problem: "Type the item name" };
   const qty = Number(r.quantity);
+  if (!Number.isSafeInteger(qty) || qty <= 0) return { gross: null, off: 0, problem: "Quantity must be 1 or more" };
   const price = parseRupees(r.price);
-  if (!Number.isSafeInteger(qty) || qty <= 0 || price === null) return null;
-  const amount = qty * price;
-  return Number.isSafeInteger(amount) ? amount : null;
+  if (price === null) return { gross: null, off: 0, problem: "Enter the price, like 150 or 150.50" };
+  const gross = qty * price;
+  if (!Number.isSafeInteger(gross)) return { gross: null, off: 0, problem: "Amount is too large" };
+  const d = discountOff(gross, r.disc, r.discUnit);
+  return "problem" in d ? { gross, off: 0, problem: d.problem } : { gross, off: d.off, problem: null };
 }
 
-type Saved = {
-  id: string;
-  number: string;
-  change: number;
-  onAccount: number;
-  printed: string;
+type Saved = { id: string; number: string; change: number; onAccount: number; printed: string };
+
+type Draft = {
+  rows: Row[];
+  customer: Customer | null;
+  discount: string;
+  discountUnit: DiscountUnit;
+  cash: string;
+  bank: string;
+  walkInName: string;
+  walkInPhone: string;
+  savedAt: string;
 };
+
+const DRAFT_KEY = "retailos.saleDraft.v1";
+
+function loadDraft(): Draft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    const d = raw ? (JSON.parse(raw) as Draft) : null;
+    return d && Array.isArray(d.rows) && d.rows.length > 0 ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeDraft(d: Draft | null) {
+  try {
+    if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Without storage the bill is simply not kept across restarts.
+  }
+}
 
 /** Counter sale: scan or search on the left, payment on the right. */
 export function BillForm({ onSaved }: { onSaved: () => void }) {
-  const [customer, setCustomer] = useState<Customer | null>(null);
-  const [rows, setRows] = useState<Row[]>([]);
+  const toast = useToast();
+  // An unfinished bill (power cut, closed by mistake, another screen) comes back.
+  const [restored] = useState<Draft | null>(loadDraft);
+  const [customer, setCustomer] = useState<Customer | null>(restored?.customer ?? null);
+  const [rows, setRows] = useState<Row[]>(() => {
+    const rs = restored?.rows ?? [];
+    for (const r of rs) nextKey = Math.max(nextKey, r.key + 1);
+    return rs;
+  });
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Product[]>([]);
   const [highlight, setHighlight] = useState(0);
-  const [discount, setDiscount] = useState("");
-  const [discountMode, setDiscountMode] = useState<"rs" | "percent">("rs");
-  const [itemDisc, setItemDisc] = useState(false);
-  const [cash, setCash] = useState("");
-  const [bank, setBank] = useState("");
-  const [walkIn, setWalkIn] = useState(false);
-  const [walkInName, setWalkInName] = useState("");
-  const [walkInPhone, setWalkInPhone] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [discount, setDiscount] = useState(restored?.discount ?? "");
+  const [discountUnit, setDiscountUnit] = useState<DiscountUnit>(restored?.discountUnit ?? "percent");
+  const [cash, setCash] = useState(restored?.cash ?? "");
+  const [bank, setBank] = useState(restored?.bank ?? "");
+  const [walkIn, setWalkIn] = useState(!!(restored?.walkInName || restored?.walkInPhone));
+  const [walkInName, setWalkInName] = useState(restored?.walkInName ?? "");
+  const [walkInPhone, setWalkInPhone] = useState(restored?.walkInPhone ?? "");
+  const [showRestored, setShowRestored] = useState(restored !== null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    storeDraft(
+      rows.length > 0
+        ? { rows, customer, discount, discountUnit, cash, bank, walkInName, walkInPhone, savedAt: new Date().toISOString() }
+        : null,
+    );
+  }, [rows, customer, discount, discountUnit, cash, bank, walkInName, walkInPhone]);
 
   useEffect(() => {
     const text = query.trim();
@@ -118,62 +156,52 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     };
   }, [query]);
 
-  const gross = useMemo(() => {
-    let sum = 0;
-    for (const r of rows) {
-      const amount = lineAmount(r);
-      if (amount === null) return null;
-      sum += amount;
-    }
-    return Number.isSafeInteger(sum) ? sum : null;
-  }, [rows]);
-  // Item discounts first, then an optional discount on the whole bill
-  // (in rupees or percent). The bill carries the total as one discount.
-  const itemDiscounts = useMemo(() => {
-    let sum = 0;
-    for (const r of rows) {
-      const amount = lineAmount(r);
-      const d = amount === null ? null : lineDiscount(r, amount);
-      if (d === null) return null;
-      sum += d;
-    }
-    return sum;
-  }, [rows]);
-  const afterItems = gross !== null && itemDiscounts !== null ? gross - itemDiscounts : null;
-  let billDiscount: number | null = 0;
-  if (discount.trim() !== "") {
-    if (discountMode === "percent") {
-      const bps = percentToBps(discount);
-      billDiscount = bps === null || afterItems === null ? null : percentOf(afterItems, bps);
-    } else {
-      billDiscount = parseRupees(discount);
-    }
-  }
-  const discountPaisa = itemDiscounts !== null && billDiscount !== null ? itemDiscounts + billDiscount : null;
-  const net = gross !== null && discountPaisa !== null ? gross - discountPaisa : null;
+  // ------------------------------------------------------------ totals
+  const lines = useMemo(() => rows.map(lineOf), [rows]);
+  const rowProblems = lines.filter((l) => l.problem).length;
+  const gross = rowProblems === 0 && lines.every((l) => l.gross !== null) ? lines.reduce((s, l) => s + (l.gross ?? 0), 0) : null;
+  const itemDiscounts = lines.reduce((s, l) => s + l.off, 0);
+  const afterItems = gross !== null ? gross - itemDiscounts : null;
+  const billDisc = afterItems === null ? null : discountOff(afterItems, discount, discountUnit);
+  const billOff = billDisc && "off" in billDisc ? billDisc.off : null;
+  const billProblem = billDisc && "problem" in billDisc ? billDisc.problem : null;
+  const net = afterItems !== null && billOff !== null ? afterItems - billOff : null;
   const bankPaisa = bank.trim() === "" ? 0 : parseRupees(bank);
-  // Cash received. Empty box: a walk-in pays the rest in cash; a customer's
-  // bill goes on udhaar and payments are added later (Sales or Add recovery).
+  const bankProblem = bankPaisa === null ? "Amount must be like 500 or 500.50" : net !== null && bankPaisa > net ? "More than the bill" : null;
+  // Empty cash box: a walk-in pays the rest in cash; a customer's bill goes on
+  // udhaar and payments are added later (Sales list or Add recovery).
   const cashDue = net !== null && bankPaisa !== null ? Math.max(0, net - bankPaisa) : null;
   const tendered = cash.trim() === "" ? (customer ? 0 : null) : parseRupees(cash);
-  const split =
-    net !== null && bankPaisa !== null && (cash.trim() === "" || tendered !== null)
-      ? splitPayment(net, bankPaisa, tendered)
-      : null;
-  const cashKept = split?.cashKept ?? null;
+  const cashProblem = cash.trim() !== "" && tendered === null ? "Amount must be like 500 or 500.50" : null;
+  const split = net !== null && bankPaisa !== null && !bankProblem && !cashProblem ? splitPayment(net, bankPaisa, tendered) : null;
   const change = split?.change ?? 0;
   const onAccount = split?.onAccount ?? null;
 
+  const blocked: string[] = [];
+  if (rows.length === 0) blocked.push("Add at least one item");
+  if (rowProblems > 0) blocked.push(`Fix ${rowProblems} item line${rowProblems > 1 ? "s" : ""} marked in red`);
+  if (billProblem) blocked.push(`Bill discount: ${billProblem.toLowerCase()}`);
+  if (bankProblem) blocked.push(`Card / bank: ${bankProblem.toLowerCase()}`);
+  if (cashProblem) blocked.push(`Cash: ${cashProblem.toLowerCase()}`);
+  if (onAccount !== null && onAccount > 0 && !customer) blocked.push(`${formatPaisa(onAccount)} unpaid: choose a customer for udhaar, or take the full amount`);
+
+  // ------------------------------------------------------------ editing
   function addProduct(p: Product) {
     setRows((rs) => {
       // Scanning the same item again adds one more instead of a new line.
       const same = rs.findIndex((r) => r.product?.id === p.id && r.factor === 1);
-      if (same >= 0) {
-        return rs.map((r, j) => (j === same ? { ...r, quantity: String((Number(r.quantity) || 0) + 1) } : r));
-      }
+      if (same >= 0) return rs.map((r, j) => (j === same ? { ...r, quantity: String((Number(r.quantity) || 0) + 1) } : r));
       return [...rs, productRow(p)];
     });
     setNotice(p.stock <= 0 ? `${p.name}: no stock recorded. The sale is still allowed.` : null);
+    setQuery("");
+    setMatches([]);
+    setSaved(null);
+    setShowRestored(false);
+  }
+
+  function addFree(name: string) {
+    setRows((rs) => [...rs, freeRow(name)]);
     setQuery("");
     setMatches([]);
     setSaved(null);
@@ -186,7 +214,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     const p = exact ?? matches[highlight] ?? null;
     if (p) addProduct(p);
     else {
-      setNotice(`No item matches "${text}". Press Ctrl+Enter in the box to add it as a free item.`);
+      setNotice(`No item matches "${text}". Use "Item not in list" to sell it anyway.`);
       // The next scan replaces the text instead of joining it.
       scanRef.current?.select();
     }
@@ -202,9 +230,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     } else if (e.key === "Enter" && e.ctrlKey && query.trim()) {
       e.preventDefault();
       e.stopPropagation();
-      setRows((rs) => [...rs, freeRow(query.trim())]);
-      setQuery("");
-      setMatches([]);
+      addFree(query.trim());
     } else if (e.key === "Enter") {
       e.preventDefault();
       void pick();
@@ -218,36 +244,34 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   }
 
+  function remove(i: number) {
+    const row = rows[i];
+    setRows((rs) => rs.filter((_, j) => j !== i));
+    toast("warn", `Removed ${row.description}.`, {
+      label: "Undo",
+      run: () => setRows((rs) => [...rs.slice(0, i), row, ...rs.slice(i)]),
+    });
+  }
+
   function reset() {
     setRows([]);
     setDiscount("");
-    setItemDisc(false);
     setCash("");
     setBank("");
     setWalkIn(false);
     setWalkInName("");
     setWalkInPhone("");
     setCustomer(null);
-    setError(null);
     setNotice(null);
+    setShowRestored(false);
+    storeDraft(null);
   }
 
   async function save(print: boolean) {
     if (busy) return;
-    setError(null);
-    if (rows.length === 0) return setError("Scan or search an item first.");
-    if (rows.some((r) => !r.description.trim())) return setError("Every line needs an item name.");
-    if (gross === null || net === null)
-      return setError("Check the quantities and prices: whole quantities, prices like 150 or 150.50.");
-    if (discountPaisa === null || net < 0)
-      return setError("Check the discounts: an amount like 50, or a percent like 5 or 2.5, not more than the total.");
-    if (bankPaisa === null || (cash.trim() !== "" && tendered === null)) return setError("Check the cash and card amounts.");
-    if (bankPaisa > net) return setError("Card / bank is more than the bill.");
-    if (split === null) return setError("Check the cash and card amounts.");
-    if (onAccount !== null && onAccount > 0 && !customer) {
-      return setError(
-        `${formatPaisa(onAccount)} is unpaid. Choose a customer to put it on udhaar, or take the full amount.`,
-      );
+    if (blocked.length > 0 || net === null || split === null || bankPaisa === null) {
+      toast("error", `Not saved yet. ${blocked[0] ?? "Check the bill"}.`);
+      return;
     }
     setBusy(true);
     try {
@@ -261,25 +285,26 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
           unit_factor: r.factor,
           unit_price: parseRupees(r.price) ?? 0,
         })),
-        discount: discountPaisa,
-        paid_now: cashKept ?? 0,
+        discount: itemDiscounts + (billOff ?? 0),
+        paid_now: split.cashKept,
         paid_bank: bankPaisa,
         walk_in_name: customer ? null : walkInName.trim() || null,
         walk_in_phone: customer ? null : walkInPhone.trim() || null,
       });
-      let printed = "Not printed.";
+      let printed = "Not printed. Use Print below if needed.";
       if (print) {
         printed = await api
           .printReceipt(created.id)
           .then(() => "Receipt printed.")
-          .catch((e) => `Saved, but the receipt did not print: ${String(e)}. Check the printer in Settings.`);
+          .catch((e) => `Saved, but the receipt did not print: ${friendly(e)} Check the printer in Settings.`);
       }
       setSaved({ ...created, change, onAccount: onAccount ?? 0, printed });
+      toast("ok", `Bill ${created.number} saved${change > 0 ? `. Give back ${formatPaisa(change)}` : ""}.`);
       reset();
       onSaved();
       scanRef.current?.focus();
     } catch (err) {
-      setError(String(err));
+      toast("error", `Bill not saved: ${friendly(err)}`);
     } finally {
       setBusy(false);
     }
@@ -298,6 +323,17 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="pos" onKeyDown={onFormKey}>
       <section className="pos-items card" aria-label="Items">
+        {showRestored && restored && rows.length > 0 && (
+          <div className="draft-banner" role="status">
+            <span>
+              Unfinished bill brought back (last changed{" "}
+              {new Date(restored.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}). Prices are as they were then.
+            </span>
+            <button type="button" className="secondary" onClick={() => setConfirmClear(true)}>
+              Start a new bill
+            </button>
+          </div>
+        )}
         <div className="scan">
           <label htmlFor="scan">Scan barcode or type item name / code</label>
           <div className="scan-box">
@@ -340,10 +376,20 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
               </ul>
             )}
           </div>
-          <p className="hint small">
-            <kbd>Enter</kbd> add · <kbd>↑</kbd>
-            <kbd>↓</kbd> choose · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> add as free item (not in the list)
-          </p>
+          <div className="scan-help">
+            <p className="hint small">
+              <kbd>Enter</kbd> add · <kbd>↑</kbd>
+              <kbd>↓</kbd> choose
+            </p>
+            <button
+              type="button"
+              className="link"
+              onClick={() => addFree(query.trim() || "")}
+              title="Sell something that is not in the product list (Ctrl+Enter in the box)"
+            >
+              + Item not in list
+            </button>
+          </div>
         </div>
         {notice && <p className="notice">{notice}</p>}
 
@@ -357,38 +403,37 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
             <thead>
               <tr>
                 <th>Item</th>
-                <th className="num">Qty</th>
+                <th>Qty</th>
                 <th>Unit</th>
-                <th className="num">Price (Rs)</th>
-                {itemDisc && <th className="num">Disc. %</th>}
+                <th>Price</th>
+                <th>
+                  Discount <small className="th-hint">optional</small>
+                </th>
                 <th className="num">Amount</th>
                 <th aria-label="Remove" />
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => {
-                const amount = lineAmount(r);
-                return (
-                  <tr key={r.key}>
+                const l = lines[i];
+                return [
+                  <tr key={r.key} className={l.problem ? "row-error" : ""}>
                     <td>
                       {r.product ? (
                         <strong>{r.description}</strong>
                       ) : (
                         <input
                           aria-label="Item name"
+                          placeholder="Item name"
+                          autoFocus={!r.description}
+                          aria-invalid={!r.description.trim()}
                           value={r.description}
                           onChange={(e) => update(i, { description: e.target.value })}
                         />
                       )}
                     </td>
-                    <td className="qty">
-                      <input
-                        aria-label={`Quantity of ${r.description}`}
-                        className="num"
-                        inputMode="numeric"
-                        value={r.quantity}
-                        onChange={(e) => update(i, { quantity: e.target.value })}
-                      />
+                    <td>
+                      <QtyStepper label={`quantity of ${r.description || "item"}`} value={r.quantity} onChange={(v) => update(i, { quantity: v })} />
                     </td>
                     <td>
                       {r.product && r.product.pack_units.length > 0 ? (
@@ -398,10 +443,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
                           onChange={(e) => {
                             const p = r.product as Product;
                             const pack = p.pack_units.find((u) => u.name === e.target.value) ?? null;
-                            update(i, {
-                              ...productRow(p, pack, r.quantity),
-                              key: r.key,
-                            });
+                            update(i, { ...productRow(p, pack, r.quantity), key: r.key, disc: r.disc, discUnit: r.discUnit });
                           }}
                         >
                           <option value={r.product.base_unit}>{r.product.base_unit}</option>
@@ -416,49 +458,47 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
                       )}
                     </td>
                     <td className="price">
-                      <input
-                        aria-label={`Price of ${r.description}`}
-                        className="num"
-                        inputMode="decimal"
+                      <MoneyInput
+                        aria-label={`Price of ${r.description || "item"}`}
+                        aria-invalid={parseRupees(r.price) === null}
                         value={r.price}
-                        onChange={(e) => update(i, { price: e.target.value })}
+                        onChange={(v) => update(i, { price: v })}
                       />
                     </td>
-                    {itemDisc && (
-                      <td className="disc">
-                        <input
-                          aria-label={`Discount percent on ${r.description}`}
-                          className="num"
-                          inputMode="decimal"
-                          placeholder="0"
-                          value={r.disc}
-                          onChange={(e) => update(i, { disc: e.target.value })}
-                        />
-                      </td>
-                    )}
+                    <td>
+                      <DiscountInput
+                        label={`Discount on ${r.description || "item"}`}
+                        aria-invalid={!!l.problem && l.gross !== null}
+                        value={r.disc}
+                        unit={r.discUnit}
+                        onChange={(v) => update(i, { disc: v })}
+                        onUnit={(u) => update(i, { discUnit: u })}
+                      />
+                    </td>
                     <td className="num">
-                      {amount === null ? (
-                        <span className="error">check</span>
+                      {l.gross === null ? (
+                        "—"
                       ) : (
                         <>
-                          {formatPaisa(amount - (lineDiscount(r, amount) ?? 0))}
-                          {r.disc.trim() !== "" && lineDiscount(r, amount) === null && <small className="error">bad %</small>}
-                          {(lineDiscount(r, amount) ?? 0) > 0 && <small>was {formatPaisa(amount)}</small>}
+                          {formatPaisa(l.gross - l.off)}
+                          {l.off > 0 && <small className="was">was {formatPaisa(l.gross)}</small>}
                         </>
                       )}
                     </td>
                     <td>
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={`Remove ${r.description}`}
-                        onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}
-                      >
+                      <button type="button" className="icon-button" aria-label={`Remove ${r.description || "item"}`} title="Remove (you can undo)" onClick={() => remove(i)}>
                         ×
                       </button>
                     </td>
-                  </tr>
-                );
+                  </tr>,
+                  l.problem ? (
+                    <tr key={`${r.key}-problem`} className="row-problem">
+                      <td colSpan={7} role="alert">
+                        ⚠ {r.description || "New item"}: {l.problem}
+                      </td>
+                    </tr>
+                  ) : null,
+                ];
               })}
             </tbody>
           </table>
@@ -468,8 +508,8 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
       <aside className="pos-pay card" aria-label="Payment">
         {saved && (
           <div className="saved" role="status">
-            <strong>Bill {saved.number} saved</strong>
-            {saved.change > 0 && <span>Give back {formatPaisa(saved.change)}</span>}
+            <strong>✓ Bill {saved.number} saved</strong>
+            {saved.change > 0 && <span className="saved-change">Give back {formatPaisa(saved.change)}</span>}
             {saved.onAccount > 0 && <span>{formatPaisa(saved.onAccount)} added to udhaar</span>}
             <small>{saved.printed}</small>
             <button
@@ -478,25 +518,15 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
               onClick={() =>
                 api
                   .printReceipt(saved.id)
-                  .then(() =>
-                    setSaved({
-                      ...saved,
-                      printed: "Printed again (marked DUPLICATE).",
-                    }),
-                  )
-                  .catch((e) =>
-                    setSaved({
-                      ...saved,
-                      printed: `Did not print: ${String(e)}`,
-                    }),
-                  )
+                  .then(() => setSaved({ ...saved, printed: "Printed (marked DUPLICATE if printed before)." }))
+                  .catch((e) => setSaved({ ...saved, printed: `Did not print: ${friendly(e)}` }))
               }
             >
-              Print again
+              Print this bill
             </button>
           </div>
         )}
-        <CustomerPicker label="Customer" value={customer} onChange={setCustomer} />
+        <CustomerPicker label="Customer (for udhaar)" value={customer} onChange={setCustomer} />
         {!customer &&
           (walkIn ? (
             <div className="walk-in">
@@ -506,12 +536,12 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
               </label>
               <label>
                 Buyer's phone (WhatsApp receipt)
-                <input inputMode="tel" value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value)} />
+                <input inputMode="tel" value={walkInPhone} onChange={(e) => setWalkInPhone(e.target.value.replace(/[^\d+\- ]/g, ""))} />
               </label>
             </div>
           ) : (
             <button type="button" className="link" onClick={() => setWalkIn(true)}>
-              + Add walk-in buyer's name / phone
+              + Walk-in buyer's name / phone (optional)
             </button>
           ))}
 
@@ -520,124 +550,106 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
             <dt>Items</dt>
             <dd>{gross === null ? "—" : formatPaisa(gross)}</dd>
           </div>
-          {itemDiscounts !== null && itemDiscounts > 0 && (
+          {itemDiscounts > 0 && (
             <div>
               <dt>Item discounts</dt>
               <dd>−{formatPaisa(itemDiscounts)}</dd>
             </div>
           )}
-          <div>
-            <dt>
-              <label htmlFor="discount">Bill discount</label>
-            </dt>
-            <dd className="disc-box">
-              <input
-                id="discount"
-                className="num"
-                inputMode="decimal"
-                placeholder="0"
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-              />
-              <div className="segmented small" role="radiogroup" aria-label="Discount in">
-                {(["rs", "percent"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={discountMode === m}
-                    className={discountMode === m ? "on" : ""}
-                    onClick={() => setDiscountMode(m)}
-                  >
-                    {m === "rs" ? "Rs" : "%"}
-                  </button>
-                ))}
-              </div>
-            </dd>
-          </div>
-          {discount.trim() !== "" && billDiscount !== null && discountMode === "percent" && (
-            <div>
-              <dt />
-              <dd>
-                <small>−{formatPaisa(billDiscount)}</small>
-              </dd>
-            </div>
-          )}
         </dl>
-        <label className="check">
-          <input type="checkbox" checked={itemDisc} onChange={(e) => setItemDisc(e.target.checked)} /> Discount on single items
-        </label>
+        <div className={`field bill-discount${billProblem ? " has-error" : ""}`}>
+          <label htmlFor="bill-discount">Discount on whole bill (optional)</label>
+          <div className="row-between">
+            <DiscountInput
+              id="bill-discount"
+              label="Discount on whole bill"
+              aria-invalid={!!billProblem}
+              value={discount}
+              unit={discountUnit}
+              onChange={setDiscount}
+              onUnit={setDiscountUnit}
+            />
+            <span className="num">{billOff ? `−${formatPaisa(billOff)}` : ""}</span>
+          </div>
+          {billProblem && (
+            <small className="field-error" role="alert">
+              {billProblem}
+            </small>
+          )}
+        </div>
         <div className="grand" aria-live="polite">
           <span>Total</span>
           <strong>{net === null ? "—" : formatPaisa(net)}</strong>
         </div>
 
-        <label>
-          Cash received {customer && <small className="inline-hint">empty = all on udhaar</small>}
-          <input
-            className="num big-input"
-            inputMode="decimal"
+        <div className={`field${cashProblem ? " has-error" : ""}`}>
+          <label htmlFor="cash">
+            Cash received {customer && <small className="inline-hint">empty = all on udhaar</small>}
+          </label>
+          <MoneyInput
+            id="cash"
+            big
+            aria-invalid={!!cashProblem}
             placeholder={customer ? "0" : cashDue === null ? "" : rupeeText(cashDue)}
             value={cash}
-            onChange={(e) => setCash(e.target.value)}
+            onChange={setCash}
           />
-        </label>
-        <label>
-          Card / bank / JazzCash
-          <input
-            className="num"
-            inputMode="decimal"
-            placeholder="0"
-            value={bank}
-            onChange={(e) => setBank(e.target.value)}
-          />
-        </label>
+          {cashProblem && <small className="field-error">{cashProblem}</small>}
+        </div>
+        <div className={`field${bankProblem ? " has-error" : ""}`}>
+          <label htmlFor="bank">Card / bank / JazzCash</label>
+          <MoneyInput id="bank" aria-invalid={!!bankProblem} placeholder="0" value={bank} onChange={(v) => setBank(cleanMoney(v))} />
+          {bankProblem && <small className="field-error">{bankProblem}</small>}
+        </div>
         {change > 0 && (
           <div className="change" aria-live="polite">
             Give back <strong>{formatPaisa(change)}</strong>
           </div>
         )}
-        {onAccount !== null && onAccount > 0 && (
-          <div className={customer ? "udhaar" : "udhaar missing"} aria-live="polite">
-            {customer ? (
-              <>
-                On udhaar: <strong>{formatPaisa(onAccount)}</strong>
-                <small>New balance {formatPaisa(customer.balance + onAccount)}</small>
-              </>
-            ) : (
-              <>Unpaid {formatPaisa(onAccount)}: choose a customer for udhaar</>
-            )}
+        {onAccount !== null && onAccount > 0 && customer && (
+          <div className="udhaar" aria-live="polite">
+            On udhaar: <strong>{formatPaisa(onAccount)}</strong>
+            <small>New balance {formatPaisa(customer.balance + onAccount)}</small>
           </div>
         )}
 
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
+        {blocked.length > 0 && rows.length > 0 && (
+          <ul className="blocked-reasons" aria-label="Before saving">
+            {blocked.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
         )}
-        <button
-          type="button"
-          className="big-button"
-          disabled={busy || rows.length === 0}
-          onClick={() => void save(false)}
-        >
-          Save bill <kbd>F10</kbd>
+        <button type="button" className="big-button" aria-disabled={busy || blocked.length > 0} disabled={busy || rows.length === 0} onClick={() => void save(false)}>
+          {busy ? "Saving…" : "Save bill"} <kbd>F10</kbd>
         </button>
         <div className="pay-actions">
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || rows.length === 0}
-            onClick={() => void save(true)}
-          >
+          <button type="button" className="secondary" disabled={busy || rows.length === 0} onClick={() => void save(true)}>
             Save & print <kbd>Ctrl+P</kbd>
           </button>
-          <button type="button" className="secondary" disabled={rows.length === 0} onClick={reset}>
-            Clear
+          <button type="button" className="secondary" disabled={rows.length === 0} onClick={() => setConfirmClear(true)}>
+            Clear bill
           </button>
         </div>
-
       </aside>
+
+      {confirmClear && (
+        <Confirm
+          title="Clear this bill?"
+          confirmLabel="Yes, clear it"
+          danger
+          onCancel={() => setConfirmClear(false)}
+          onConfirm={() => {
+            reset();
+            setConfirmClear(false);
+            scanRef.current?.focus();
+          }}
+        >
+          <p>
+            {rows.length} item{rows.length === 1 ? "" : "s"} will be removed from the screen. Nothing has been saved for this bill yet.
+          </p>
+        </Confirm>
+      )}
     </div>
   );
 }
