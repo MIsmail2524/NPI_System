@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'appearance.dart';
 import 'money.dart';
 import 'store.dart';
 import 'sync.dart';
@@ -277,6 +278,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 child: Text('$_pending to send'),
               ),
             ),
+          DisplayButton(store: widget.recovery.store),
           IconButton(
             tooltip: 'Sync now',
             onPressed: _syncing ? null : _sync,
@@ -586,7 +588,10 @@ class _TodayScreenState extends State<TodayScreen> {
     final total =
         rows?.fold<int>(0, (s, r) => s + (r['amount_due'] as int)) ?? 0;
     return Scaffold(
-      appBar: AppBar(title: const Text('Today')),
+      appBar: AppBar(
+        title: const Text('Today'),
+        actions: [DisplayButton(store: widget.recovery.store)],
+      ),
       body: _error != null
           ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!))
           : rows == null
@@ -787,6 +792,23 @@ class _CollectSheetState extends State<CollectSheet> {
   bool _bank = false;
   String? _error;
 
+  int? get _typed {
+    final p = parseRupees(_amount.text);
+    return p != null && p > 0 ? p : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _amount.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
   void _set(int paisa) => setState(() {
     _amount.text = rupeeText(paisa);
     _error = null;
@@ -856,12 +878,28 @@ class _CollectSheetState extends State<CollectSheet> {
             selected: {_bank},
             onSelectionChanged: (v) => setState(() => _bank = v.first),
           ),
+          if (_typed != null && _typed! > widget.balance)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                widget.balance > 0
+                    ? '⚠ More than they owe (${formatPaisa(widget.balance)}). '
+                          'The extra becomes advance.'
+                    : '⚠ They owe nothing now. This becomes advance.',
+                style: TextStyle(color: Theme.of(context).colorScheme.tertiary),
+              ),
+            ),
           const SizedBox(height: 16),
           SizedBox(
             height: 56,
             child: FilledButton(
               onPressed: _save,
-              child: const Text('Save', style: TextStyle(fontSize: 18)),
+              child: Text(
+                _typed == null
+                    ? 'Save'
+                    : 'Save ${formatPaisa(_typed!)} ${_bank ? 'bank' : 'cash'}',
+                style: const TextStyle(fontSize: 18),
+              ),
             ),
           ),
         ],
