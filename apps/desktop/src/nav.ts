@@ -6,7 +6,8 @@ export type Role = "owner" | "manager" | "cashier" | "agent";
 export type Screen =
   | "home"
   | "sale"
-  | "installment"
+  | "sales"
+  | "addRecovery"
   | "orders"
   | "customers"
   | "recovery"
@@ -38,7 +39,7 @@ export const GROUPS: NavGroup[] = [
     icon: "cart",
     items: [
       { id: "sale", label: "New sale", hint: "Cash, card or udhaar bill", key: "F2", roles: COUNTER },
-      { id: "installment", label: "Installment sale", hint: "Qist plan with schedule", roles: COUNTER },
+      { id: "sales", label: "Sales list", hint: "All bills; add payments to unpaid ones", key: "F9", roles: COUNTER },
       { id: "orders", label: "Orders", hint: "Orders from agents and customers", roles: COUNTER },
     ],
   },
@@ -46,8 +47,9 @@ export const GROUPS: NavGroup[] = [
     label: "Customers",
     icon: "users",
     items: [
+      { id: "addRecovery", label: "Add recovery", hint: "Enter money a customer paid", key: "F7", roles: COUNTER },
       { id: "customers", label: "Customers", hint: "Find, statement, receive payment", key: "F3", roles: ALL },
-      { id: "recovery", label: "Recovery", hint: "Who to collect from today", key: "F7", roles: ALL },
+      { id: "recovery", label: "Recovery list", hint: "Who to collect from today", roles: ALL },
     ],
   },
   {
@@ -68,7 +70,7 @@ export const GROUPS: NavGroup[] = [
     label: "Reports",
     icon: "chart",
     items: [
-      { id: "reports", label: "Day report", hint: "Today's sales and cash", key: "F9", roles: COUNTER },
+      { id: "reports", label: "Day report", hint: "Today's sales and cash", roles: COUNTER },
       { id: "insights", label: "Insights", hint: "What sells, who buys, who owes", roles: MANAGERS },
     ],
   },

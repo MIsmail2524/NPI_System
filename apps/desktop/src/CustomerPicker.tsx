@@ -7,10 +7,12 @@ export function CustomerPicker({
   value,
   onChange,
   label,
+  autoFocus,
 }: {
   value: Customer | null;
   onChange: (c: Customer | null) => void;
   label: string;
+  autoFocus?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<Customer[]>([]);
@@ -49,6 +51,7 @@ export function CustomerPicker({
         {label}
         <input
           type="search"
+          autoFocus={autoFocus}
           placeholder="Search customer"
           value={query}
           onChange={(e) => setQuery(e.target.value)}

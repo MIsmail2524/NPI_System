@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, inTauri, Rejected, Session, Status } from "./api";
+import { AddRecovery } from "./AddRecovery";
 import { BillForm } from "./BillForm";
 import { Customers } from "./Customers";
 import { Home } from "./Home";
 import { Icon } from "./Icon";
-import { InstallmentForm } from "./InstallmentForm";
 import { Insights } from "./Insights";
 import { Login } from "./Login";
 import { Marketing } from "./Marketing";
@@ -17,6 +17,7 @@ import { Products } from "./Products";
 import { Purchases } from "./Purchases";
 import { Recovery } from "./Recovery";
 import { Reports } from "./Reports";
+import { Sales } from "./Sales";
 import { SettingsPage } from "./SettingsPage";
 import { Staff } from "./Staff";
 import { Stock } from "./Stock";
@@ -182,7 +183,8 @@ function App() {
         <main ref={mainRef} tabIndex={-1} aria-labelledby="page-title">
           {screen === "home" && <Home session={session} refreshKey={refreshKey} go={go} />}
           {screen === "sale" && <BillForm onSaved={refresh} />}
-          {screen === "installment" && <InstallmentForm onSaved={refresh} />}
+          {screen === "sales" && <Sales refreshKey={refreshKey} onChanged={refresh} />}
+          {screen === "addRecovery" && <AddRecovery onChanged={refresh} />}
           {screen === "orders" && <Orders refreshKey={refreshKey} />}
           {screen === "customers" && <Customers refreshKey={refreshKey} onChanged={refresh} />}
           {screen === "recovery" && <Recovery refreshKey={refreshKey} />}
@@ -216,7 +218,12 @@ function MenuButton({
   onClick: () => void;
 }) {
   return (
-    <button className={`menu-item${active ? " active" : ""}`} aria-current={active ? "page" : undefined} onClick={onClick}>
+    <button
+      className={`menu-item${active ? " active" : ""}`}
+      aria-current={active ? "page" : undefined}
+      aria-keyshortcuts={item.key}
+      onClick={onClick}
+    >
       {icon && <Icon name={icon} />}
       <span>{item.label}</span>
       {item.key && <kbd>{item.key}</kbd>}
