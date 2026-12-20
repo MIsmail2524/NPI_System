@@ -5,6 +5,7 @@ import { AddRecovery } from "./AddRecovery";
 import { BillForm } from "./BillForm";
 import { Customers } from "./Customers";
 import { DisplayMenu, useClosingMenu } from "./DisplayMenu";
+import { useDialogFocus } from "./fields";
 import { Home } from "./Home";
 import { Icon } from "./Icon";
 import { Insights } from "./Insights";
@@ -108,12 +109,16 @@ function App() {
 
   const menu = menuFor(session.role);
   const current = allItems(session.role).find((i) => i.id === screen) ?? HOME;
+  document.title = `${current.label} · RetailOS`;
   const pending = status?.pending ?? 0;
   const syncKind = sync.kind === "ok" && pending > 0 ? "busy" : sync.kind;
   const syncText = sync.kind === "ok" && pending > 0 ? `${pending} waiting to sync` : sync.text;
 
   return (
     <div className="shell">
+      <button type="button" className="skip-link" onClick={() => mainRef.current?.focus()}>
+        Skip to content
+      </button>
       <aside className="sidebar" aria-label="Main menu">
         <div className="brand">RetailOS</div>
         <nav>
@@ -170,6 +175,15 @@ function App() {
           </div>
         </header>
 
+        {syncKind === "offline" && (
+          <div className="banner offline" role="status">
+            <strong>Offline.</strong> Sales, payments and stock are saved on this computer and are sent when the internet is
+            back. Reports and WhatsApp wait until then.
+            <button type="button" className="secondary" onClick={() => void syncNow()}>
+              Try again <kbd>F5</kbd>
+            </button>
+          </div>
+        )}
         {rejected.length > 0 && (
           <details className="banner danger">
             <summary>
@@ -241,8 +255,9 @@ function KeysHelp({ role, onClose }: { role: string; onClose: () => void }) {
   const keyed = allItems(role)
     .filter((i) => i.key)
     .sort((a, b) => order(a.key ?? "") - order(b.key ?? ""));
+  const box = useDialogFocus<HTMLDivElement>();
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="keys-title" onClick={onClose}>
+    <div ref={box} className="overlay" role="dialog" aria-modal="true" aria-labelledby="keys-title" onClick={onClose}>
       <div className="card dialog" onClick={(e) => e.stopPropagation()}>
         <h2 id="keys-title">Keyboard keys</h2>
         <table>

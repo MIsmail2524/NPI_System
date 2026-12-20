@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, CustomerFigure, Insights as InsightsData, ProductSales } from "./api";
-import { formatPaisa } from "./money";
+import { formatPaisa, formatPhone } from "./money";
 
 /** What sells, what does not, who buys, who owes and who stopped coming. */
 export function Insights({ refreshKey }: { refreshKey: number }) {
@@ -165,7 +165,7 @@ function Customers({ title, rows, valueLabel, money }: { title: string; rows: Cu
           {rows.map((c) => (
             <tr key={c.customer_id}>
               <td>
-                {c.name} {c.phone && <small>{c.phone}</small>}
+                {c.name} {c.phone && <small>{formatPhone(c.phone)}</small>}
               </td>
               <td>{c.area ?? ""}</td>
               <td>{money ? formatPaisa(c.value) : c.value}</td>

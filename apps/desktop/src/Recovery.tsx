@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, DueItem, RecoverySummary, StaffMember } from "./api";
-import { formatPaisa } from "./money";
+import { formatPaisa, formatPhone } from "./money";
 
 const REASONS: Record<DueItem["reason"], string> = {
   schedule: "Credit schedule",
@@ -93,7 +93,7 @@ export function Recovery({ refreshKey }: { refreshKey: number }) {
               <tr key={`${d.customer_id}-${d.reason}`}>
                 <td>
                   {d.name}
-                  {d.phone && <small> {d.phone}</small>}
+                  {d.phone && <small> {formatPhone(d.phone)}</small>}
                 </td>
                 <td>{d.area ?? ""}</td>
                 <td>{REASONS[d.reason]}</td>

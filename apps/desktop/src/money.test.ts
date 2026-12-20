@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPaisa, parsePercent, parseRupees, rupeeText } from "./money";
+import { formatPaisa, formatPhone, parsePercent, parseRupees, rupeeText } from "./money";
 
 describe("parseRupees", () => {
   it("parses whole and fractional rupees exactly", () => {
@@ -49,5 +49,18 @@ describe("rupeeText", () => {
     expect(rupeeText(5)).toBe("0.05");
     expect(rupeeText(null)).toBe("");
     for (const p of [0, 7, 99, 100, 123456789]) expect(parseRupees(rupeeText(p))).toBe(p);
+  });
+});
+
+
+describe("formatPhone", () => {
+  it("groups Pakistani mobile numbers", () => {
+    expect(formatPhone("03001234567")).toBe("0300 1234567");
+    expect(formatPhone("0300-1234567")).toBe("0300 1234567");
+    expect(formatPhone("+923001234567")).toBe("+92 300 1234567");
+  });
+  it("leaves other numbers alone", () => {
+    expect(formatPhone("021-34567890")).toBe("021-34567890");
+    expect(formatPhone(null)).toBe("");
   });
 });
