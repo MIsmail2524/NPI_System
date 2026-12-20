@@ -227,3 +227,46 @@ label.check input { width: auto; }
   .printable, .printable * { visibility: visible; }
   .printable { position: absolute; left: 0; top: 0; border: none; font-size: 12pt; }
 }
+
+/* New sale */
+.pos { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; max-width: 1280px; }
+.pos-pay { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 4px; }
+.scan-box { position: relative; }
+.scan-box .suggestions { z-index: 10; }
+.scan label { color: var(--muted); display: block; margin-bottom: 6px; }
+.scan-input { font-size: 20px; min-height: 52px; padding: 10px 14px; border-width: 2px; border-color: var(--accent); }
+.scan .suggestions { max-height: 360px; overflow: auto; box-shadow: 0 10px 28px rgb(0 0 0 / 0.16); }
+.suggestions button { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 6px; }
+.suggestions button small { display: inline; margin-left: 6px; }
+.suggestions button.hl, .suggestions button:hover { background: var(--accent-soft); }
+.hint.small { font-size: 13px; margin: 6px 0 0; }
+.notice { background: var(--accent-soft); padding: 8px 12px; border-radius: 8px; margin: 10px 0 0; }
+.empty-cart { text-align: center; padding: 48px 16px; color: var(--muted); border: 2px dashed var(--border); border-radius: 12px; margin-top: 16px; }
+.empty-cart p { margin: 4px 0; }
+.cart td { vertical-align: middle; }
+.cart .qty input { width: 80px; }
+.cart .price input { width: 120px; }
+.icon-button { background: transparent; color: var(--muted); border: 1px solid var(--border); min-height: 34px; width: 34px; padding: 0; }
+.icon-button:hover { color: var(--danger); border-color: var(--danger); }
+.walk-in label { margin-bottom: 6px; }
+.sum { margin: 10px 0 0; }
+.sum div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; }
+.sum dt { color: var(--muted); }
+.sum dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sum dd input { width: 130px; }
+.grand { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--border); padding: 10px 0; margin-bottom: 6px; }
+.grand strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+.big-input { font-size: 20px; min-height: 46px; }
+.change, .udhaar { padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; }
+.change { background: var(--accent-soft); }
+.change strong { font-size: 20px; margin-left: 6px; }
+.udhaar { border: 1px solid var(--owes); color: var(--owes); }
+.udhaar small { color: inherit; }
+.udhaar.missing { border-color: var(--danger); color: var(--danger); }
+.pay-actions { display: flex; gap: 8px; margin-top: 8px; }
+.pay-actions button { flex: 1; }
+.big-button kbd, .pay-actions kbd { margin-left: 8px; }
+.big-button kbd { background: transparent; color: inherit; border-color: currentColor; opacity: 0.8; }
+.saved { margin: 0 0 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--ok); display: flex; flex-direction: column; gap: 4px; }
+.saved strong { color: var(--ok); }
+@media (max-width: 1100px) { .pos { grid-template-columns: 1fr; } .pos-pay { position: static; } }
