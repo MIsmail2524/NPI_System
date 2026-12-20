@@ -316,6 +316,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
               ),
             for (final c in _rows)
               ListTile(
+                leading: Initials(name: c.name),
                 title: Text(c.name),
                 subtitle: Text(
                   [c.phone, c.area].whereType<String>().join(' · '),
@@ -603,40 +604,59 @@ class _TodayScreenState extends State<TodayScreen> {
                   trailing: Text(formatPaisa(total)),
                 ),
                 for (final r in rows)
-                  ListTile(
-                    title: Text(r['name'] as String),
-                    subtitle: Text(
-                      [
-                        _reasons[r['reason']] ?? '${r['reason']}',
-                        if (r['area'] != null) r['area'] as String,
-                        if ((r['days_late'] as int) > 0)
-                          '${r['days_late']} days late',
-                      ].join(' · '),
+                  Card(
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
                     ),
-                    trailing: Text(
-                      formatPaisa(r['amount_due'] as int),
-                      style: TextStyle(
-                        color: (r['days_late'] as int) > 0
-                            ? Theme.of(context).colorScheme.error
-                            : null,
+                    child: ListTile(
+                      leading: Initials(name: r['name'] as String),
+                      title: Text(
+                        r['name'] as String,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                    ),
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => CustomerScreen(
-                            recovery: widget.recovery,
-                            customerId: r['customer_id'] as String,
+                      subtitle: Text(
+                        [
+                          _reasons[r['reason']] ?? '${r['reason']}',
+                          if (r['area'] != null) r['area'] as String,
+                          if ((r['days_late'] as int) > 0)
+                            '${r['days_late']} days late',
+                        ].join(' · '),
+                      ),
+                      trailing: AmountPill(
+                        paisa: r['amount_due'] as int,
+                        late: (r['days_late'] as int) > 0,
+                      ),
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CustomerScreen(
+                              recovery: widget.recovery,
+                              customerId: r['customer_id'] as String,
+                            ),
                           ),
-                        ),
-                      );
-                      _load();
-                    },
+                        );
+                        _load();
+                      },
+                    ),
                   ),
                 if (rows.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('Nothing due today.'),
+                    padding: EdgeInsets.all(32),
+                    child: Column(
+                      children: [
+                        Icon(Icons.check_circle_outline, size: 56),
+                        SizedBox(height: 8),
+                        Text(
+                          'Nothing due today',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text('Pull down to refresh.'),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -903,6 +923,53 @@ class _CollectSheetState extends State<CollectSheet> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Initials in a coloured circle (same colour for the same name).
+class Initials extends StatelessWidget {
+  const Initials({super.key, required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final text = parts.take(2).map((w) => w[0].toUpperCase()).join();
+    final hue = name.codeUnits.fold<int>(0, (h, c) => (h * 31 + c) % 360);
+    return CircleAvatar(
+      backgroundColor: HSLColor.fromAHSL(
+        1,
+        hue.toDouble(),
+        0.55,
+        0.42,
+      ).toColor(),
+      foregroundColor: Colors.white,
+      child: Text(text.isEmpty ? '?' : text),
+    );
+  }
+}
+
+/// Amount as a rounded pill; late ones in the warning colour.
+class AmountPill extends StatelessWidget {
+  const AmountPill({super.key, required this.paisa, this.late = false});
+  final int paisa;
+  final bool late;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = late ? scheme.error : scheme.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        formatPaisa(paisa),
+        style: TextStyle(color: color, fontWeight: FontWeight.w700),
       ),
     );
   }

@@ -80,7 +80,13 @@ export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged
                 <td>{r.customer_name ?? (r.walk_in_name ? `${r.walk_in_name} (walk-in)` : "Walk-in")}</td>
                 <td className="num">{formatPaisa(r.total)}</td>
                 <td className="num">{formatPaisa(r.paid_at_sale)}</td>
-                <td className={`num ${r.remaining > 0 ? "owes" : ""}`}>{r.remaining > 0 ? formatPaisa(r.remaining) : "Paid"}</td>
+                <td className="num">
+                  {r.remaining > 0 ? (
+                    <span className="badge owes-badge">{formatPaisa(r.remaining)}</span>
+                  ) : (
+                    <span className="badge clear-badge">Paid</span>
+                  )}
+                </td>
                 <td className="row-actions">
                   {r.remaining > 0 && r.customer_id && (
                     <button type="button" onClick={() => setPaying(r)}>

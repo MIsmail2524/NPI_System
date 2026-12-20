@@ -55,6 +55,7 @@ services:
       RETAILOS_DOMAIN: ${RETAILOS_DOMAIN:?set in prod.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./customer-web:/srv/customer:ro
       - caddy_data:/data
 
   backup:

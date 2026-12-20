@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
 import { api, Dashboard, DayTotals, DueItem, Order, Session } from "./api";
+import { Skeleton } from "./fields";
 import { formatPaisa } from "./money";
-import { allItems, Screen } from "./nav";
+import { Icon } from "./Icon";
+import { allItems, Icon as IconName, Screen } from "./nav";
 
 const TASKS: Screen[] = ["sale", "addRecovery", "sales", "customers", "products", "stock"];
+const TASK_ICON: Partial<Record<Screen, IconName>> = {
+  sale: "cart",
+  addRecovery: "wallet",
+  sales: "chart",
+  customers: "users",
+  products: "box",
+  stock: "box",
+};
 
 function greeting() {
   const h = new Date().getHours();
@@ -51,6 +61,11 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
       <section aria-label="Daily jobs" className="task-grid">
         {tasks.map((t) => (
           <button key={t.id} className="task" onClick={() => go(t.id)}>
+            {TASK_ICON[t.id] && (
+              <span className="task-icon" aria-hidden="true">
+                <Icon name={TASK_ICON[t.id] as IconName} />
+              </span>
+            )}
             <span className="task-label">{t.label}</span>
             <span className="task-hint">{t.hint}</span>
             {t.key && <kbd>{t.key}</kbd>}
@@ -88,7 +103,7 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
               {dash && <Figure label="Cash in drawer" value={dash.cash_in_drawer} />}
             </div>
           ) : (
-            <p className="hint">Loading…</p>
+            <Skeleton lines={2} />
           )}
         </section>
       )}

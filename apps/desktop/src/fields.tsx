@@ -1,4 +1,5 @@
 import { ChangeEvent, ReactNode, useEffect, useId, useRef } from "react";
+import { formatPaisa } from "./money";
 
 // Shared inputs that prevent wrong entries instead of complaining later:
 // money boxes accept only digits and one point, quantities only whole
@@ -276,6 +277,59 @@ export function MethodChoice({ value, onChange }: { value: "cash" | "bank"; onCh
         <button key={m} type="button" role="radio" aria-checked={value === m} className={value === m ? "on" : ""} onClick={() => onChange(m)}>
           {m === "cash" ? "Cash" : "Bank / cheque / JazzCash"}
         </button>
+      ))}
+    </div>
+  );
+}
+
+/** Initials in a coloured circle, the same colour for the same name. */
+export function Avatar({ name }: { name: string }) {
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) % 360;
+  return (
+    <span className="avatar" aria-hidden="true" style={{ background: `hsl(${hash} 55% 42%)` }}>
+      {initials || "?"}
+    </span>
+  );
+}
+
+/** What a customer owes, as a coloured badge with words (not colour alone). */
+export function BalanceBadge({ balance }: { balance: number }) {
+  if (balance > 0) return <span className="badge owes-badge">Owes {formatPaisa(balance)}</span>;
+  if (balance < 0) return <span className="badge advance-badge">Advance {formatPaisa(-balance)}</span>;
+  return <span className="badge clear-badge">Clear</span>;
+}
+
+/** Friendly empty list: what is missing and the next step. */
+export function EmptyState({ title, text, action }: { title: string; text?: string; action?: { label: string; run: () => void } }) {
+  return (
+    <div className="empty-state">
+      <div className="empty-icon" aria-hidden="true">
+        ∅
+      </div>
+      <strong>{title}</strong>
+      {text && <p>{text}</p>}
+      {action && (
+        <button type="button" onClick={action.run}>
+          {action.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Grey placeholder lines while something loads. */
+export function Skeleton({ lines = 3 }: { lines?: number }) {
+  return (
+    <div className="skeleton" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: lines }, (_, i) => (
+        <span key={i} style={{ width: `${90 - i * 15}%` }} />
       ))}
     </div>
   );

@@ -533,14 +533,32 @@ fn spawn_background_sync(app: tauri::AppHandle, client: Shared) {
     });
 }
 
+/// Server address: `RETAILOS_API_URL` (development), then `server-url.txt` in
+/// the app's data folder (change the server without reinstalling), then the
+/// address built into the installer, then this computer.
+fn server_url(data_dir: &std::path::Path) -> String {
+    if let Ok(url) = std::env::var("RETAILOS_API_URL") {
+        return url;
+    }
+    if let Ok(text) = std::fs::read_to_string(data_dir.join("server-url.txt")) {
+        let url = text.trim();
+        if url.starts_with("http://") || url.starts_with("https://") {
+            return url.to_owned();
+        }
+    }
+    option_env!("RETAILOS_DEFAULT_API_URL")
+        .filter(|u| !u.is_empty())
+        .unwrap_or("http://127.0.0.1:8080")
+        .to_owned()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let result = tauri::Builder::default()
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let api_url = std::env::var("RETAILOS_API_URL")
-                .unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+            let api_url = server_url(&dir);
             let client: Shared = Arc::new(Client::open(Some(&dir.join("retailos.db")), &api_url)?);
             spawn_background_sync(app.handle().clone(), client.clone());
             app.manage(client);
