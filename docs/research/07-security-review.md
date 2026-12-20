@@ -28,6 +28,19 @@ Date: 2026-12-21. Scope: API server, desktop app (Tauri), recovery and customer 
 | 21 | Secrets in the public repository | gitleaks on every push; `.env`, keys and dumps ignored | same | CI "Secret scan" |
 | 22 | Vulnerable dependencies | cargo-deny, cargo-audit, pnpm audit on every push | same | CI |
 
+## Round 2 (full recheck)
+| Check | Result | Proof |
+|---|---|---|
+| Every API handler has a permission check (scripted audit of all handlers) | Pass: the few without a role check are sign-in, health, the WhatsApp webhook (signature), customer endpoints (customer sign-in) or check per record inside sync | code audit |
+| Cashier / agent / manager on 12 manager-or-owner actions (insights, dashboard, campaigns, reminders, recovery plans, shop settings, stock register, tasks, staff, devices, WhatsApp recipients) | All refused (403); owner allowed | `attacks_roles.rs::each_role_only_reaches_its_own_screens` |
+| Agent reading or paying another agent's customer, or forcing `agent_id` in the URL | Refused / ignored | `attacks_roles.rs::agents_only_see_their_own_customers` |
+| Abusive inputs: impossible date ranges, 100,000-day reports, bad dates and ids, template injection, 11 parameters, 501-character parameters, 999,999-day audiences, 301-character tasks, bad settings (hour 25, 200 % discount, 21 places, long names) | All refused with 400 | `attacks_roles.rs::abusive_inputs_are_refused` |
+| Forged tokens: empty, garbage, one character changed, wrong scheme, missing "Bearer", doubled | All 401 | `attacks_roles.rs::forged_tokens_are_refused` |
+| Logs never contain passwords, codes or tokens; internal errors never reach the caller | Pass | code audit |
+| Desktop menu and function keys only open screens the role may use; unknown roles see Home only | Pass | `apps/desktop/src/nav.test.ts` |
+| All 17 desktop screens at Extra large text, dark: no clipping, no sideways scroll, no buttons under 32 px, every box labelled | Pass | scripted check in the browser preview |
+| Text contrast on all screens, light and dark (WCAG AA 4.5:1) | 3 failures found and fixed (green "Synced"/"Clear" 4.25, dark-mode "Advance" badge 3.37, some initials circles 2.99); now 4.7–9.7 | scripted check |
+
 ## Known remaining risks (owner decisions)
 - **Local databases are not encrypted** (desktop SQLite, phone SQLite). Mitigation now: Windows user accounts and BitLocker on shop computers; phone screen lock; backups disabled. Full fix: SQLCipher with a key in the OS keystore (planned, `CONTEXT.md`).
 - **Desktop auto-update signing** needs the updater key (`docs/RUNBOOK.md` section 6); until then install updates by hand from the GitHub release.

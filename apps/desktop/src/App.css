@@ -12,7 +12,7 @@
   --hover: #efefea;
   --accent-soft: #e3f1ec;
   --accent-strong: #17594a;
-  --ok: #2e8b57;
+  --ok: #1d7a45;
   --warn: #c98a00;
   font-family: system-ui, "Segoe UI", "Noto Nastaliq Urdu", sans-serif;
   font-size: calc(16px * var(--text-scale, 1));
@@ -552,3 +552,8 @@ tbody tr:hover td { background: var(--hover); }
 .skeleton span { height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--hover), var(--border), var(--hover)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } * { transition: none !important; } }
+/* Advance badge readable in both themes */
+:root { --advance: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --advance: #93c5fd; } }
+:root[data-theme="dark"] { --advance: #93c5fd; }
+.advance-badge { background: color-mix(in srgb, var(--advance) 16%, transparent); color: var(--advance); }
