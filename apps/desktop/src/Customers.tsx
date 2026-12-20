@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
 
@@ -38,8 +38,16 @@ export function Customers({ refreshKey, onChanged }: { refreshKey: number; onCha
             aria-label="Search customers"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && rows[0]) {
+                setSelected(rows[0].id);
+                setAdding(false);
+              }
+            }}
           />
-          <button onClick={() => setAdding(true)}>New customer</button>
+          <button onClick={() => setAdding(true)} title="Add a new customer">
+            + New
+          </button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         <ul className="list" role="listbox" aria-label="Customers">
@@ -199,7 +207,19 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
   const [lines, setLines] = useState<StatementLine[]>([]);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<"cash" | "bank">("cash");
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setMessage(null);
+    setAmount("");
+  }, [id]);
+
+  // The amount box exists once the customer is loaded; put the cursor there.
+  const loadedId = customer?.id;
+  useEffect(() => {
+    if (loadedId === id) amountRef.current?.focus();
+  }, [loadedId, id]);
 
   useEffect(() => {
     api.customer(id).then(setCustomer);
@@ -210,42 +230,76 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
     e.preventDefault();
     const paisa = parseRupees(amount);
     if (paisa === null || paisa <= 0) {
-      setMessage("Enter an amount like 1500 or 1500.50");
+      setMessage({ ok: false, text: "Enter an amount like 1500 or 1500.50." });
       return;
     }
     try {
       await api.recordPaymentBy(id, paisa, method);
       setAmount("");
-      setMessage(`Received ${formatPaisa(paisa)}.`);
+      setMessage({
+        ok: true,
+        text: `Received ${formatPaisa(paisa)} ${method === "cash" ? "in cash" : "by card / bank"}. New balance ${formatPaisa((customer?.balance ?? 0) - paisa)}.`,
+      });
       onChanged();
     } catch (err) {
-      setMessage(String(err));
+      setMessage({ ok: false, text: String(err) });
     }
   }
 
   if (!customer) return null;
   return (
     <div className="card">
-      <h2>{customer.name}</h2>
-      <p className="balance">
-        Balance: <strong className={customer.balance > 0 ? "owes" : ""}>{formatPaisa(customer.balance)}</strong>
-      </p>
-      <form className="inline" onSubmit={receive}>
-        <label>
-          Receive payment (Rs)
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <label>
-          Method
-          <select value={method} onChange={(e) => setMethod(e.target.value as "cash" | "bank")}>
-            <option value="cash">Cash</option>
-            <option value="bank">Card / bank / JazzCash</option>
-          </select>
-        </label>
-        <button type="submit">Receive</button>
+      <div className="customer-head">
+        <div>
+          <h2>{customer.name}</h2>
+          <small>{[customer.phone, customer.area].filter(Boolean).join(" · ")}</small>
+        </div>
+        <div className="balance-box">
+          <small>{customer.balance > 0 ? "Owes" : customer.balance < 0 ? "Advance" : "Balance"}</small>
+          <strong className={customer.balance > 0 ? "owes" : ""}>{formatPaisa(Math.abs(customer.balance))}</strong>
+        </div>
+      </div>
+
+      <form className="receive" onSubmit={receive} aria-label="Receive payment">
+        <h3>Receive payment</h3>
+        <div className="receive-row">
+          <label>
+            Amount (Rs)
+            <input ref={amountRef} className="num big-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </label>
+          <div className="segmented" role="radiogroup" aria-label="Paid by">
+            {(["cash", "bank"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={method === m}
+                className={method === m ? "on" : ""}
+                onClick={() => setMethod(m)}
+              >
+                {m === "cash" ? "Cash" : "Card / bank"}
+              </button>
+            ))}
+          </div>
+          <button type="submit">Receive</button>
+        </div>
+        {customer.balance > 0 && (
+          <button type="button" className="link" onClick={() => setAmount(rupeeText(customer.balance))}>
+            Full balance {formatPaisa(customer.balance)}
+          </button>
+        )}
+        {message && (
+          <p role={message.ok ? "status" : "alert"} className={message.ok ? "ok" : "error"}>
+            {message.text}
+          </p>
+        )}
       </form>
-      {message && <p role="status">{message}</p>}
-      <RecoverySchedule id={id} />
+
+      <details className="more">
+        <summary>Recovery schedule and WhatsApp offers</summary>
+        <RecoverySchedule id={id} />
+      </details>
+      <h3>Statement</h3>
       <table>
         <thead>
           <tr>
@@ -253,7 +307,7 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
             <th>Entry</th>
             <th className="num">Amount</th>
             <th className="num">Balance</th>
-            <th>Synced</th>
+            <th>Status</th>
           </tr>
         </thead>
         <tbody>
@@ -263,7 +317,7 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
               <td>{KIND_LABEL[l.kind] ?? l.kind}</td>
               <td className="num">{formatPaisa(l.delta)}</td>
               <td className="num">{formatPaisa(l.running_balance)}</td>
-              <td>{l.synced ? "✓" : "pending"}</td>
+              <td>{l.synced ? <span className="ok">Saved</span> : <span className="hint">Waiting to sync</span>}</td>
             </tr>
           ))}
           {lines.length === 0 && (
