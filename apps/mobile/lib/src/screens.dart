@@ -29,6 +29,27 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController();
   String? _error;
   bool _busy = false;
+  String? _rememberedName;
+
+  @override
+  void initState() {
+    super.initState();
+    _remembered();
+  }
+
+  /// The phone remembers the shop and the agent, so only the password is typed.
+  Future<void> _remembered() async {
+    final store = widget.recovery.store;
+    final shop = await store.getMeta('login.shop');
+    final phone = await store.getMeta('login.phone');
+    final name = await store.getMeta('login.name');
+    if (!mounted || shop == null || phone == null) return;
+    setState(() {
+      _shop.text = shop;
+      _phone.text = phone;
+      _rememberedName = name;
+    });
+  }
 
   Future<void> _login() async {
     setState(() {
@@ -41,11 +62,15 @@ class _LoginScreenState extends State<LoginScreen> {
         _phone.text.trim(),
         _password.text,
       );
+      final store = widget.recovery.store;
+      await store.setMeta('login.shop', _shop.text.trim());
+      await store.setMeta('login.phone', _phone.text.trim());
+      await store.setMeta('login.name', session.userName);
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) =>
-              CustomersScreen(recovery: widget.recovery, role: session.role),
+              HomeShell(recovery: widget.recovery, role: session.role),
         ),
       );
     } catch (e) {
@@ -68,19 +93,40 @@ class _LoginScreenState extends State<LoginScreen> {
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 24),
-            TextField(
-              controller: _shop,
-              decoration: const InputDecoration(labelText: 'Shop code'),
-            ),
-            TextField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone'),
-            ),
+            if (_rememberedName != null)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.person),
+                  title: Text(_rememberedName!),
+                  subtitle: Text('Shop ${_shop.text} · ${_phone.text}'),
+                  trailing: TextButton(
+                    onPressed: () => setState(() {
+                      _rememberedName = null;
+                      _phone.clear();
+                    }),
+                    child: const Text('Not you?'),
+                  ),
+                ),
+              )
+            else ...[
+              TextField(
+                controller: _shop,
+                decoration: const InputDecoration(labelText: 'Shop code'),
+              ),
+              TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Your phone number',
+                ),
+              ),
+            ],
             TextField(
               controller: _password,
               obscureText: true,
+              autofocus: _rememberedName != null,
               decoration: const InputDecoration(labelText: 'Password'),
+              onSubmitted: (_) => _busy ? null : _login(),
             ),
             if (_error != null)
               Padding(
@@ -91,12 +137,75 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             const SizedBox(height: 24),
-            FilledButton(
-              onPressed: _busy ? null : _login,
-              child: Text(_busy ? 'Signing in…' : 'Sign in'),
+            SizedBox(
+              height: 56,
+              child: FilledButton(
+                onPressed: _busy ? null : _login,
+                child: Text(
+                  _busy ? 'Signing in…' : 'Sign in',
+                  style: const TextStyle(fontSize: 18),
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Bottom navigation: Today first (the agent's route), then customers and
+/// promises; owners and managers also get the dashboard.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, required this.recovery, this.role = 'agent'});
+  final Recovery recovery;
+  final String role;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int _tab = 0;
+
+  bool get _manager => widget.role == 'owner' || widget.role == 'manager';
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = <Widget>[
+      TodayScreen(recovery: widget.recovery),
+      CustomersScreen(recovery: widget.recovery, role: widget.role),
+      PromisesScreen(recovery: widget.recovery),
+      if (_manager) DashboardScreen(recovery: widget.recovery),
+    ];
+    return Scaffold(
+      body: IndexedStack(index: _tab, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.today_outlined),
+            selectedIcon: Icon(Icons.today),
+            label: 'Today',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.people_outline),
+            selectedIcon: Icon(Icons.people),
+            label: 'Customers',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.event_note_outlined),
+            selectedIcon: Icon(Icons.event_note),
+            label: 'Promises',
+          ),
+          if (_manager)
+            const NavigationDestination(
+              icon: Icon(Icons.dashboard_outlined),
+              selectedIcon: Icon(Icons.dashboard),
+              label: 'Dashboard',
+            ),
+        ],
       ),
     );
   }
@@ -168,34 +277,6 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 child: Text('$_pending to send'),
               ),
             ),
-          if (widget.role == 'owner' || widget.role == 'manager')
-            IconButton(
-              tooltip: 'Dashboard',
-              icon: const Icon(Icons.dashboard),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => DashboardScreen(recovery: widget.recovery),
-                ),
-              ),
-            ),
-          IconButton(
-            tooltip: 'Today',
-            icon: const Icon(Icons.today),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => TodayScreen(recovery: widget.recovery),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Promises',
-            icon: const Icon(Icons.event_note),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PromisesScreen(recovery: widget.recovery),
-              ),
-            ),
-          ),
           IconButton(
             tooltip: 'Sync now',
             onPressed: _syncing ? null : _sync,
@@ -306,36 +387,21 @@ class _CustomerScreenState extends State<CustomerScreen> {
   }
 
   Future<void> _collect() async {
-    final controller = TextEditingController();
-    final amount = await showDialog<int>(
+    final c = _customer;
+    if (c == null) return;
+    final result = await showModalBottomSheet<(int, bool)>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Collect payment'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Amount (Rs)'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, parseRupees(controller.text)),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => CollectSheet(balance: c.balance),
     );
-    if (amount == null) return;
-    if (amount <= 0) {
-      _snack('Enter an amount like 1500 or 1500.50');
-      return;
-    }
-    await widget.recovery.collectPayment(widget.customerId, amount);
-    _snack('Saved ${formatPaisa(amount)}. It will sync automatically.');
+    if (result == null) return;
+    final (amount, bank) = result;
+    await widget.recovery.collectPayment(widget.customerId, amount, bank: bank);
+    _snack(
+      'Saved ${formatPaisa(amount)}${bank ? ' (bank)' : ''}. '
+      'It will sync automatically.',
+    );
     await _load();
   }
 
@@ -382,36 +448,76 @@ class _CustomerScreenState extends State<CustomerScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  'Owes ${formatPaisa(c.balance)}',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          c.balance > 0
+                              ? 'Owes'
+                              : (c.balance < 0 ? 'Advance' : 'Nothing owed'),
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                        Text(
+                          formatPaisa(c.balance.abs()),
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        if (c.phone != null || c.area != null)
+                          Text(
+                            [c.phone, c.area].whereType<String>().join(' · '),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-                if (c.phone != null) Text(c.phone!),
                 const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _collect,
-                  icon: const Icon(Icons.payments),
-                  label: const Text('Collect payment'),
+                SizedBox(
+                  height: 60,
+                  child: FilledButton.icon(
+                    onPressed: _collect,
+                    icon: const Icon(Icons.payments, size: 28),
+                    label: const Text(
+                      'Collect payment',
+                      style: TextStyle(fontSize: 18),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'No payment? Note what happened:',
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 3,
                   children: [
-                    OutlinedButton(
+                    _OutcomeButton(
+                      icon: Icons.event,
+                      label: 'Promise to pay',
                       onPressed: () => _visit(VisitOutcome.promise),
-                      child: const Text('Promise to pay'),
                     ),
-                    OutlinedButton(
+                    _OutcomeButton(
+                      icon: Icons.door_front_door,
+                      label: 'Not home',
                       onPressed: () => _visit(VisitOutcome.notHome),
-                      child: const Text('Not home'),
                     ),
-                    OutlinedButton(
+                    _OutcomeButton(
+                      icon: Icons.block,
+                      label: 'Refused',
                       onPressed: () => _visit(VisitOutcome.refused),
-                      child: const Text('Refused'),
                     ),
-                    OutlinedButton(
+                    _OutcomeButton(
+                      icon: Icons.moving,
+                      label: 'Shifted',
                       onPressed: () => _visit(VisitOutcome.shifted),
-                      child: const Text('Shifted'),
                     ),
                   ],
                 ),
@@ -644,6 +750,121 @@ class DashboardScreen extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _OutcomeButton extends StatelessWidget {
+  const _OutcomeButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon),
+    label: Text(label),
+  );
+}
+
+/// Amount and cash/bank for a collection, with quick amounts.
+class CollectSheet extends StatefulWidget {
+  const CollectSheet({super.key, required this.balance});
+  final int balance;
+
+  @override
+  State<CollectSheet> createState() => _CollectSheetState();
+}
+
+class _CollectSheetState extends State<CollectSheet> {
+  final _amount = TextEditingController();
+  bool _bank = false;
+  String? _error;
+
+  void _set(int paisa) => setState(() {
+    _amount.text = rupeeText(paisa);
+    _error = null;
+  });
+
+  void _save() {
+    final paisa = parseRupees(_amount.text);
+    if (paisa == null || paisa <= 0) {
+      setState(() => _error = 'Enter an amount like 1500 or 1500.50');
+      return;
+    }
+    Navigator.pop(context, (paisa, _bank));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quick = [50000, 100000, 200000];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Collect payment',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _amount,
+            autofocus: true,
+            style: const TextStyle(fontSize: 26),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Amount (Rs)',
+              errorText: _error,
+            ),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (widget.balance > 0)
+                ActionChip(
+                  label: Text('Full ${formatPaisa(widget.balance)}'),
+                  onPressed: () => _set(widget.balance),
+                ),
+              for (final q in quick)
+                ActionChip(
+                  label: Text(formatPaisa(q)),
+                  onPressed: () => _set(q),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Cash')),
+              ButtonSegment(value: true, label: Text('Bank / JazzCash')),
+            ],
+            selected: {_bank},
+            onSelectionChanged: (v) => setState(() => _bank = v.first),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 56,
+            child: FilledButton(
+              onPressed: _save,
+              child: const Text('Save', style: TextStyle(fontSize: 18)),
+            ),
+          ),
+        ],
       ),
     );
   }

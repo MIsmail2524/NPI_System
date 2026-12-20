@@ -25,3 +25,10 @@ String formatPaisa(int paisa) {
   final rest = (abs % 100).toString().padLeft(2, '0');
   return '${sign}Rs $grouped.$rest';
 }
+
+/// 123450 → "1234.50", for editable amount boxes.
+String rupeeText(int paisa) {
+  final sign = paisa < 0 ? '-' : '';
+  final abs = paisa.abs();
+  return '$sign${abs ~/ 100}.${(abs % 100).toString().padLeft(2, '0')}';
+}

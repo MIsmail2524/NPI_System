@@ -16,11 +16,19 @@ Map<String, Object?> pushItem({
   'mutation': {'type': type, 'data': data},
 };
 
+/// A payment; `bank` marks card, bank transfer, JazzCash or Easypaisa
+/// (left out for cash, which is the default on the server).
 Map<String, Object?> paymentData({
   required String paymentId,
   required String customerId,
   required int amount,
-}) => {'payment_id': paymentId, 'customer_id': customerId, 'amount': amount};
+  bool bank = false,
+}) => {
+  'payment_id': paymentId,
+  'customer_id': customerId,
+  'amount': amount,
+  if (bank) 'method': 'bank',
+};
 
 enum VisitOutcome { paid, partial, promise, notHome, refused, shifted }
 

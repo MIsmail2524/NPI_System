@@ -181,6 +181,66 @@ pub struct StatementLine {
     pub synced: bool,
 }
 
+/// A bill in the sales list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaleRow {
+    pub id: Uuid,
+    pub number: String,
+    pub occurred_at: String,
+    pub customer_id: Option<Uuid>,
+    pub customer_name: Option<String>,
+    pub walk_in_name: Option<String>,
+    /// Bill total after discount (paisa).
+    pub total: i64,
+    pub discount: i64,
+    /// Cash + card received when the bill was made.
+    pub paid_at_sale: i64,
+    /// Part of the bill put on the customer's account at the sale.
+    pub on_account: i64,
+    /// What is still unpaid of this bill: the customer's later payments are
+    /// applied to their oldest bills first. Display only; the ledger is the
+    /// customer's account as a whole.
+    pub remaining: i64,
+    pub synced: bool,
+}
+
+/// Oldest-first allocation of a customer's account: positive amounts are
+/// debts in date order, negative amounts are credits that pay the oldest open
+/// debt first (an advance waits for later debts). Returns what is still open
+/// of each debt.
+pub fn allocate_oldest_first(entries: &[(Uuid, i64)]) -> std::collections::HashMap<Uuid, i64> {
+    let mut open: std::collections::VecDeque<(Uuid, i64)> = std::collections::VecDeque::new();
+    let mut remaining = std::collections::HashMap::new();
+    let mut credit: i64 = 0;
+    for &(id, delta) in entries {
+        if delta > 0 {
+            let paid = credit.min(delta);
+            credit -= paid;
+            let left = delta - paid;
+            remaining.insert(id, left);
+            if left > 0 {
+                open.push_back((id, left));
+            }
+        } else if delta < 0 {
+            let mut pay = delta.saturating_neg();
+            while pay > 0 {
+                let Some(front) = open.front_mut() else {
+                    break;
+                };
+                let used = pay.min(front.1);
+                front.1 -= used;
+                pay -= used;
+                remaining.insert(front.0, front.1);
+                if front.1 == 0 {
+                    open.pop_front();
+                }
+            }
+            credit = credit.saturating_add(pay);
+        }
+    }
+    remaining
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RejectedItem {
     pub idempotency_key: Uuid,
@@ -405,6 +465,27 @@ impl Store {
 
     /// Search active products by name, code or category (prefix per word).
     pub fn search_products(&self, query: &str, limit: u32) -> ClientResult<Vec<ProductRow>> {
+        self.find_products(query, None, limit)
+    }
+
+    /// Distinct product categories, for filters.
+    pub fn product_categories(&self) -> ClientResult<Vec<String>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT DISTINCT category FROM products
+              WHERE active AND category IS NOT NULL AND category <> '' ORDER BY category",
+        )?;
+        Ok(stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Search by name, code or category words, optionally within one category.
+    pub fn find_products(
+        &self,
+        query: &str,
+        category: Option<&str>,
+        limit: u32,
+    ) -> ClientResult<Vec<ProductRow>> {
         let terms: Vec<String> = query
             .split_whitespace()
             .map(|t| {
@@ -417,19 +498,24 @@ impl Store {
             .collect();
         let rows = if terms.is_empty() {
             let mut stmt = self.conn.prepare_cached(&format!(
-                "SELECT {} FROM products p WHERE p.active ORDER BY p.name LIMIT ?1",
+                "SELECT {} FROM products p WHERE p.active AND (?2 IS NULL OR p.category = ?2)
+                  ORDER BY p.name LIMIT ?1",
                 Self::PRODUCT_COLUMNS
             ))?;
-            stmt.query_map(params![limit], Self::product_from_row)?
+            stmt.query_map(params![limit, category], Self::product_from_row)?
                 .collect::<Result<Vec<_>, _>>()?
         } else {
             let mut stmt = self.conn.prepare_cached(&format!(
                 "SELECT {} FROM products_fts f JOIN products p ON p.rowid = f.rowid
-                  WHERE products_fts MATCH ?1 AND p.active ORDER BY rank LIMIT ?2",
+                  WHERE products_fts MATCH ?1 AND p.active AND (?3 IS NULL OR p.category = ?3)
+                  ORDER BY rank LIMIT ?2",
                 Self::PRODUCT_COLUMNS
             ))?;
-            stmt.query_map(params![terms.join(" "), limit], Self::product_from_row)?
-                .collect::<Result<Vec<_>, _>>()?
+            stmt.query_map(
+                params![terms.join(" "), limit, category],
+                Self::product_from_row,
+            )?
+            .collect::<Result<Vec<_>, _>>()?
         };
         Self::finish_products(rows)
     }
@@ -671,6 +757,105 @@ impl Store {
             .collect()
     }
 
+    /// Latest bills, newest first. `query` matches the bill number, customer
+    /// or walk-in name; `unpaid_only` keeps bills with something still owed.
+    pub fn sales(&self, query: &str, unpaid_only: bool, limit: u32) -> ClientResult<Vec<SaleRow>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT e.id, e.occurred_at, e.mutation, e.delta, e.seq, c.name
+               FROM events e LEFT JOIN customers c ON c.id = e.customer_id
+              WHERE e.kind = 'bill'
+              ORDER BY e.occurred_at DESC, coalesce(e.seq, 9223372036854775807) DESC
+              LIMIT 5000",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, Option<i64>>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let needle = query.trim().to_lowercase();
+        let mut out = Vec::new();
+        let mut accounts: std::collections::HashMap<Uuid, std::collections::HashMap<Uuid, i64>> =
+            std::collections::HashMap::new();
+        for (id, occurred_at, json, delta, seq, customer_name) in rows {
+            let Mutation::Bill(bill) = serde_json::from_str::<Mutation>(&json)? else {
+                continue;
+            };
+            let matches = needle.is_empty()
+                || bill.number.to_lowercase().contains(&needle)
+                || customer_name
+                    .as_deref()
+                    .is_some_and(|n| n.to_lowercase().contains(&needle))
+                || bill
+                    .walk_in_name
+                    .as_deref()
+                    .is_some_and(|n| n.to_lowercase().contains(&needle));
+            if !matches {
+                continue;
+            }
+            let id = parse_uuid(&id)?;
+            let remaining = match bill.customer_id {
+                Some(customer) if delta > 0 => {
+                    let account = match accounts.entry(customer) {
+                        std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                        std::collections::hash_map::Entry::Vacant(e) => {
+                            e.insert(allocate_oldest_first(&self.account_entries(customer)?))
+                        }
+                    };
+                    account.get(&id).copied().unwrap_or(0)
+                }
+                _ => 0,
+            };
+            if unpaid_only && remaining == 0 {
+                continue;
+            }
+            let gross = bill.gross()?.get();
+            let total = gross
+                .checked_sub(bill.discount)
+                .ok_or(ClientError::Corrupt("bill amounts".into()))?;
+            out.push(SaleRow {
+                id,
+                number: bill.number.clone(),
+                occurred_at,
+                customer_id: bill.customer_id,
+                customer_name,
+                walk_in_name: bill.walk_in_name.clone(),
+                total,
+                discount: bill.discount,
+                paid_at_sale: bill.paid_now.saturating_add(bill.paid_bank),
+                on_account: delta.max(0),
+                remaining,
+                synced: seq.is_some(),
+            });
+            if out.len() >= limit as usize {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    /// A customer's account entries in date order, for allocation.
+    fn account_entries(&self, customer: Uuid) -> ClientResult<Vec<(Uuid, i64)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT id, delta FROM events WHERE customer_id = ?1
+              ORDER BY occurred_at, coalesce(seq, 9223372036854775807), id",
+        )?;
+        let rows = stmt
+            .query_map(params![customer.to_string()], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(id, delta)| Ok((parse_uuid(&id)?, delta)))
+            .collect()
+    }
+
     // -------------------------------------------------------------- outbox
 
     /// Apply a mutation locally and queue it for the server, atomically.
@@ -876,5 +1061,37 @@ impl Store {
         }
         tx.commit()?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(n: u128) -> Uuid {
+        Uuid::from_u128(n)
+    }
+
+    #[test]
+    fn payments_close_the_oldest_bills_first() {
+        let left =
+            allocate_oldest_first(&[(id(1), 1_000), (id(2), 500), (id(3), -1_200), (id(4), 300)]);
+        assert_eq!(left[&id(1)], 0);
+        assert_eq!(left[&id(2)], 300);
+        assert_eq!(left[&id(4)], 300);
+    }
+
+    #[test]
+    fn an_advance_waits_for_later_bills() {
+        let left = allocate_oldest_first(&[(id(1), -700), (id(2), 500), (id(3), 400)]);
+        assert_eq!(left[&id(2)], 0);
+        assert_eq!(left[&id(3)], 200);
+    }
+
+    #[test]
+    fn exact_payment_clears_everything() {
+        let left = allocate_oldest_first(&[(id(1), 250), (id(2), 750), (id(3), -1_000)]);
+        assert_eq!(left[&id(1)], 0);
+        assert_eq!(left[&id(2)], 0);
     }
 }

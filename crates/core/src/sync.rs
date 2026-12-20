@@ -621,6 +621,12 @@ impl Mutation {
                 {
                     return Err(CoreError::Invalid("party or reference is too long"));
                 }
+                if m.location
+                    .as_ref()
+                    .is_some_and(|l| l.trim().is_empty() || l.chars().count() > 60)
+                {
+                    return Err(CoreError::Invalid("stock location must be 1-60 characters"));
+                }
                 Ok(Paisa::ZERO)
             }
             Mutation::StockAdjustment(a) => {
@@ -837,6 +843,9 @@ pub struct StockMoveData {
     /// Gate pass, bilty or delivery note number.
     pub reference: Option<String>,
     pub note: Option<String>,
+    /// Shop or godown the goods went into / came out of (shop's own names).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1222,6 +1231,7 @@ mod tests {
                 party: Some("Branch 2".into()),
                 reference: Some("GP-17".into()),
                 note: None,
+                location: None,
             })
         };
         assert_eq!(

@@ -198,13 +198,34 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+const TASKS = [
+  { id: "expense", label: "Expense", hint: "Money paid out of the drawer: rent, tea, transport" },
+  { id: "return", label: "Return", hint: "Goods brought back: refund cash or reduce udhaar" },
+  { id: "handover", label: "Agent cash", hint: "Cash an agent hands over to the shop" },
+  { id: "close", label: "Day end", hint: "Count the drawer and close the day" },
+] as const;
+type Task = (typeof TASKS)[number]["id"];
+
+/** One job at a time: expense, return, agent cash or day end. */
 export function Operations({ onChanged }: { onChanged: () => void }) {
+  const [task, setTask] = useState<Task>("expense");
+  const current = TASKS.find((t) => t.id === task) ?? TASKS[0];
   return (
-    <section className="ops">
-      <ExpenseForm onDone={onChanged} />
-      <ReturnForm onDone={onChanged} />
-      <HandoverForm onDone={onChanged} />
-      <DayCloseForm onDone={onChanged} />
+    <section className="ops-one">
+      <div className="segmented big" role="tablist" aria-label="Job">
+        {TASKS.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={task === t.id} className={task === t.id ? "on" : ""} onClick={() => setTask(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <p className="hint">{current.hint}</p>
+      <div role="tabpanel">
+        {task === "expense" && <ExpenseForm onDone={onChanged} />}
+        {task === "return" && <ReturnForm onDone={onChanged} />}
+        {task === "handover" && <HandoverForm onDone={onChanged} />}
+        {task === "close" && <DayCloseForm onDone={onChanged} />}
+      </div>
     </section>
   );
 }

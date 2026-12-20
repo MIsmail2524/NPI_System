@@ -12,10 +12,14 @@ Status: **Done** = built and covered by tests; **Partial** = works, with the lim
 | Customers, customer numbers, credit flag, credit limit | Done | `Customers.tsx` | `catalog_stock.rs` (limits) |
 | Credit ledger (udhaar), statements, remaining balances | Done | `retailos-core` ledger, `store.rs` | `ledger_db.rs`, `client/tests/e2e.rs` |
 | Cash book, expenses, day-end close with cash count | Done | `Operations.tsx` | `shop_ops.rs` |
-| Installment plans: daily / weekly / 15-day / monthly | Done | `schedule.rs`, `InstallmentForm.tsx` | `installments_db.rs`, core schedule tests |
+| Installment plans: daily / weekly / 15-day / monthly | Done (server) | `schedule.rs` | `installments_db.rs`, core schedule tests. Desktop screen removed at the owner's request; credit sales go through New sale |
+| Discounts in percent per item or on the whole bill | Done | `BillForm.tsx`, `billMath.ts` | `billMath.test.ts` |
+| Sales list with amount still owed and Add payment | Done | `Sales.tsx`, client `sales()` | client store tests (oldest-first allocation) |
+| Add recovery (quick payment entry) | Done | `AddRecovery.tsx` | payment rules: `sync_api.rs` |
 | Returns, write-offs, approvals (discount limit, manager override) | Done | `sync.rs` | `shop_ops.rs`, `sync_api.rs` |
 | Products, suppliers, purchases, supplier payments | Done | `Products.tsx`, `Purchases.tsx` | `catalog_stock.rs` |
 | **Stock coming in and going out, full register** | Done | `Stock.tsx`, `GET /v1/stock/movements` | `growth.rs::stock_in_and_out_keep_a_full_register` |
+| Stock in / out by place (Sargodha Dukan, Godam 1, Godam 2) | Partial | `Stock.tsx`, Settings | `growth.rs` (place recorded and filtered); stock balance per place not built yet |
 | Reorder level and low-stock alert | Done | product form, `low_stock` message | same test |
 | Thermal receipts (ESC/POS), reprint marked DUPLICATE | Partial | `receipt.rs` | core receipt tests. Urdu prints as `?` until bitmap printing |
 | Reports: day report, owner dashboard, promises | Done | `Reports.tsx` | `shop_ops.rs` |

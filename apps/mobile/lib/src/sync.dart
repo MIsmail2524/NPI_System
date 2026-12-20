@@ -49,7 +49,11 @@ class Recovery {
   );
 
   /// Collect money from a customer. Works offline.
-  Future<String> collectPayment(String customerId, int amountPaisa) async {
+  Future<String> collectPayment(
+    String customerId,
+    int amountPaisa, {
+    bool bank = false,
+  }) async {
     if (amountPaisa <= 0) {
       throw ArgumentError('amount must be greater than zero');
     }
@@ -63,6 +67,7 @@ class Recovery {
           paymentId: paymentId,
           customerId: customerId,
           amount: amountPaisa,
+          bank: bank,
         ),
       ),
       recordId: paymentId,

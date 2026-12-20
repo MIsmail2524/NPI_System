@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use retailos_client::{
     BillInput, Client, ClientError, CustomerInput, CustomerRow, InstallmentInput, PaymentMethod,
-    ProductData, ProductRow, PurchaseData, RejectedItem, StatementLine, Status, StockMoveData,
-    SupplierData, SupplierRow, SyncReport,
+    ProductData, ProductRow, PurchaseData, RejectedItem, SaleRow, StatementLine, Status,
+    StockMoveData, SupplierData, SupplierRow, SyncReport,
 };
 use retailos_core::Paisa;
 use retailos_core::money::Bps;
@@ -392,6 +392,22 @@ fn search_products(client: State<'_, Shared>, query: String) -> Result<Vec<Produ
 }
 
 #[tauri::command]
+fn find_products(
+    client: State<'_, Shared>,
+    query: String,
+    category: Option<String>,
+) -> Result<Vec<ProductRow>, String> {
+    client
+        .find_products(&query, category.as_deref().filter(|c| !c.is_empty()), 200)
+        .map_err(msg)
+}
+
+#[tauri::command]
+fn product_categories(client: State<'_, Shared>) -> Result<Vec<String>, String> {
+    client.product_categories().map_err(msg)
+}
+
+#[tauri::command]
 fn product_by_code(client: State<'_, Shared>, code: String) -> Result<Option<ProductRow>, String> {
     client.product_by_code(&code).map_err(msg)
 }
@@ -399,6 +415,15 @@ fn product_by_code(client: State<'_, Shared>, code: String) -> Result<Option<Pro
 #[tauri::command]
 fn save_product(client: State<'_, Shared>, product: ProductData) -> Result<Uuid, String> {
     client.save_product(product).map_err(msg)
+}
+
+#[tauri::command]
+fn sales(
+    client: State<'_, Shared>,
+    query: String,
+    unpaid_only: bool,
+) -> Result<Vec<SaleRow>, String> {
+    client.sales(&query, unpaid_only).map_err(msg)
 }
 
 #[tauri::command]
@@ -549,6 +574,9 @@ pub fn run() {
             save_product,
             adjust_stock,
             move_stock,
+            sales,
+            find_products,
+            product_categories,
             suppliers,
             save_supplier,
             record_purchase,

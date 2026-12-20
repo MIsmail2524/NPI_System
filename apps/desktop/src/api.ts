@@ -154,6 +154,7 @@ export type Settings = {
   receipt_width: number;
   payment_reminders: boolean;
   reminder_hour: number;
+  stock_locations: string[];
 };
 export type Rejected = { idempotency_key: string; kind: string; reason: string };
 
@@ -166,6 +167,7 @@ export const api = {
   searchCustomers: (query: string) => invoke<Customer[]>("search_customers", { query }),
   customer: (id: string) => invoke<Customer | null>("customer", { id }),
   statement: (id: string) => invoke<StatementLine[]>("statement", { id }),
+  sales: (query: string, unpaidOnly: boolean) => invoke<SaleRow[]>("sales", { query, unpaidOnly }),
   saveCustomer: (input: CustomerInput) => invoke<string>("save_customer", { input }),
   recordPayment: (customerId: string, amount: number) =>
     invoke<string>("record_payment", { customerId, amount }),
@@ -200,6 +202,9 @@ export const api = {
   recordPaymentBy: (customerId: string, amount: number, method: PaymentMethod) =>
     invoke<string>("record_payment_by", { customerId, amount, method }),
   searchProducts: (query: string) => invoke<Product[]>("search_products", { query }),
+  findProducts: (query: string, category: string | null) =>
+    invoke<Product[]>("find_products", { query, category }),
+  productCategories: () => invoke<string[]>("product_categories"),
   productByCode: (code: string) => invoke<Product | null>("product_by_code", { code }),
   saveProduct: (product: ProductInput) => invoke<string>("save_product", { product }),
   moveStock: (stockMove: StockMoveInput) => invoke<string>("move_stock", { stockMove }),
@@ -253,6 +258,7 @@ export type StockMoveInput = {
   party: string | null;
   reference: string | null;
   note: string | null;
+  location: string | null;
 };
 export type StockLine = {
   id: number;
@@ -263,6 +269,7 @@ export type StockLine = {
   party: string | null;
   reference: string | null;
   reason: string | null;
+  location: string | null;
   source_id: string;
   occurred_at: string;
   user_name: string | null;
@@ -331,4 +338,18 @@ export type Task = {
   assigned_to: string | null;
   assigned_name: string | null;
   done: boolean;
+};
+export type SaleRow = {
+  id: string;
+  number: string;
+  occurred_at: string;
+  customer_id: string | null;
+  customer_name: string | null;
+  walk_in_name: string | null;
+  total: number;
+  discount: number;
+  paid_at_sale: number;
+  on_account: number;
+  remaining: number;
+  synced: boolean;
 };

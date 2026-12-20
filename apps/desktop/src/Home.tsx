@@ -3,7 +3,7 @@ import { api, Dashboard, DayTotals, DueItem, Order, Session } from "./api";
 import { formatPaisa } from "./money";
 import { allItems, Screen } from "./nav";
 
-const TASKS: Screen[] = ["sale", "customers", "products", "stock", "recovery", "money"];
+const TASKS: Screen[] = ["sale", "addRecovery", "sales", "customers", "products", "stock"];
 
 function greeting() {
   const h = new Date().getHours();

@@ -77,6 +77,7 @@ const reports: Record<string, unknown> = {
   "/v1/settings": {
     shop_name: "Demo Hardware Store", cashier_discount_bps: 200, receipt_header: "", receipt_footer: "Thank you!",
     receipt_width: 48, payment_reminders: false, reminder_hour: 10,
+    stock_locations: ["Sargodha Dukan", "Godam 1", "Godam 2"],
   },
 };
 
@@ -107,6 +108,13 @@ export async function previewInvoke(cmd: string, args: Record<string, unknown> =
       const q = String(args.query ?? "").toLowerCase();
       return products.filter((p) => `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q));
     }
+    case "find_products": {
+      const q = String(args.query ?? "").toLowerCase();
+      const c = args.category as string | null;
+      return products.filter((p) => (!c || p.category === c) && `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q));
+    }
+    case "product_categories":
+      return [...new Set(products.map((p) => p.category as string))].sort();
     case "product_by_code":
       return products.find((p) => p.code === args.code || `8960000${p.code}` === args.code) ?? null;
     case "suppliers":
@@ -118,6 +126,19 @@ export async function previewInvoke(cmd: string, args: Record<string, unknown> =
       if (path === "/v1/reports/insights") return insights();
       if (path === "/v1/stock/movements") return [];
       return online[path] ?? {};
+    }
+    case "sales": {
+      const all = [
+        { id: "b3", number: "D01-000003", occurred_at: `${today}T11:20:00Z`, customer_id: "c3", customer_name: "Farah Ahmed", walk_in_name: null, total: 125_000, discount: 0, paid_at_sale: 0, on_account: 125_000, remaining: 125_000, synced: false },
+        { id: "b2", number: "D01-000002", occurred_at: `${today}T10:05:00Z`, customer_id: null, customer_name: null, walk_in_name: "Walk-in buyer", total: 70_000, discount: 0, paid_at_sale: 70_000, on_account: 0, remaining: 0, synced: true },
+        { id: "b1", number: "D01-000001", occurred_at: `${today}T09:30:00Z`, customer_id: "c1", customer_name: "Hamza Traders", walk_in_name: null, total: 1_050_000, discount: 10_000, paid_at_sale: 0, on_account: 1_050_000, remaining: 900_000, synced: true },
+      ];
+      const q = String(args.query ?? "").toLowerCase();
+      return all.filter(
+        (b) =>
+          (!args.unpaidOnly || b.remaining > 0) &&
+          `${b.number} ${b.customer_name ?? ""} ${b.walk_in_name ?? ""}`.toLowerCase().includes(q),
+      );
     }
     case "get_printer":
       return null;

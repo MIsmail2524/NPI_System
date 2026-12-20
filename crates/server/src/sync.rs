@@ -88,7 +88,18 @@ async fn record_stock(
     occurred_at: OffsetDateTime,
     reason: Option<&str>,
 ) -> Result<(), ItemError> {
-    record_stock_with(conn, auth, mutation, kind, occurred_at, reason, None, None).await
+    record_stock_with(
+        conn,
+        auth,
+        mutation,
+        kind,
+        occurred_at,
+        reason,
+        None,
+        None,
+        None,
+    )
+    .await
 }
 
 /// Name of the person acting (staff name, or "customer" for the customer app).
@@ -113,6 +124,7 @@ async fn record_stock_with(
     reason: Option<&str>,
     party: Option<&str>,
     reference: Option<&str>,
+    location: Option<&str>,
 ) -> Result<(), ItemError> {
     let effects = mutation
         .stock_effects()
@@ -120,8 +132,8 @@ async fn record_stock_with(
     for (product, quantity) in effects {
         sqlx::query(
             "INSERT INTO stock_movements (tenant_id, product_id, quantity, kind, source_id, reason,
-                                          occurred_at, created_by, party, reference)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                                          occurred_at, created_by, party, reference, location)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(auth.tenant_id)
         .bind(product)
@@ -133,6 +145,7 @@ async fn record_stock_with(
         .bind(auth.user_id)
         .bind(party)
         .bind(reference)
+        .bind(location)
         .execute(&mut *conn)
         .await?;
         if quantity < 0 {
@@ -699,6 +712,7 @@ async fn apply(
                 note.as_deref(),
                 party.as_deref(),
                 reference.as_deref(),
+                mv.location.as_deref().map(str::trim),
             )
             .await?;
             Ok(Applied {

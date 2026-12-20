@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitPayment } from "./billMath";
+import { percentOf, percentToBps, splitPayment } from "./billMath";
 
 describe("splitPayment", () => {
   it("empty cash box means the rest is paid in cash", () => {
@@ -18,5 +18,25 @@ describe("splitPayment", () => {
   });
   it("refuses a card amount above the bill", () => {
     expect(splitPayment(275_000, 300_000, null)).toBeNull();
+  });
+});
+
+describe("percent discounts", () => {
+  it("parses percent text", () => {
+    expect(percentToBps("5")).toBe(500);
+    expect(percentToBps("2.5")).toBe(250);
+    expect(percentToBps("12.75")).toBe(1275);
+    expect(percentToBps("101")).toBeNull();
+    expect(percentToBps("abc")).toBeNull();
+  });
+  it("rounds half away from zero to the paisa", () => {
+    expect(percentOf(10_000, 500)).toBe(500); // 5% of Rs 100
+    expect(percentOf(333, 1_500)).toBe(50); // 49.95 → 50
+    expect(percentOf(330, 1_500)).toBe(50); // 49.5 → 50
+    expect(percentOf(329, 1_500)).toBe(49); // 49.35 → 49
+    expect(percentOf(-330, 1_500)).toBe(-50);
+  });
+  it("handles large bills exactly", () => {
+    expect(percentOf(900_000_000_000, 1)).toBe(90_000_000);
   });
 });

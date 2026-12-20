@@ -1,7 +1,7 @@
 import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, Customer, PackUnit, Product } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
-import { splitPayment } from "./billMath";
+import { percentOf, percentToBps, splitPayment } from "./billMath";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
 
 type Row = {
@@ -11,6 +11,8 @@ type Row = {
   unit: string;
   factor: number;
   price: string;
+  /** Optional item discount, percent text ("5", "2.5"). */
+  disc: string;
   /** Set when the line is a catalog product (moves stock). */
   product?: Product;
 };
@@ -31,6 +33,7 @@ function productRow(p: Product, pack: PackUnit | null = null, quantity = "1"): R
     unit: pack ? pack.name : p.base_unit,
     factor: pack ? pack.factor : 1,
     price: rupeeText(unitPrice(p, pack)),
+    disc: "",
     product: p,
   };
 }
@@ -43,7 +46,15 @@ function freeRow(description: string): Row {
     unit: "pc",
     factor: 1,
     price: "",
+    disc: "",
   };
+}
+
+/** Item discount in paisa (0 when the box is empty), or null if invalid. */
+function lineDiscount(r: Row, amount: number): number | null {
+  if (r.disc.trim() === "") return 0;
+  const bps = percentToBps(r.disc);
+  return bps === null ? null : percentOf(amount, bps);
 }
 
 function lineAmount(r: Row): number | null {
@@ -70,6 +81,8 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
   const [matches, setMatches] = useState<Product[]>([]);
   const [highlight, setHighlight] = useState(0);
   const [discount, setDiscount] = useState("");
+  const [discountMode, setDiscountMode] = useState<"rs" | "percent">("rs");
+  const [itemDisc, setItemDisc] = useState(false);
   const [cash, setCash] = useState("");
   const [bank, setBank] = useState("");
   const [walkIn, setWalkIn] = useState(false);
@@ -114,12 +127,35 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     }
     return Number.isSafeInteger(sum) ? sum : null;
   }, [rows]);
-  const discountPaisa = discount.trim() === "" ? 0 : parseRupees(discount);
+  // Item discounts first, then an optional discount on the whole bill
+  // (in rupees or percent). The bill carries the total as one discount.
+  const itemDiscounts = useMemo(() => {
+    let sum = 0;
+    for (const r of rows) {
+      const amount = lineAmount(r);
+      const d = amount === null ? null : lineDiscount(r, amount);
+      if (d === null) return null;
+      sum += d;
+    }
+    return sum;
+  }, [rows]);
+  const afterItems = gross !== null && itemDiscounts !== null ? gross - itemDiscounts : null;
+  let billDiscount: number | null = 0;
+  if (discount.trim() !== "") {
+    if (discountMode === "percent") {
+      const bps = percentToBps(discount);
+      billDiscount = bps === null || afterItems === null ? null : percentOf(afterItems, bps);
+    } else {
+      billDiscount = parseRupees(discount);
+    }
+  }
+  const discountPaisa = itemDiscounts !== null && billDiscount !== null ? itemDiscounts + billDiscount : null;
   const net = gross !== null && discountPaisa !== null ? gross - discountPaisa : null;
   const bankPaisa = bank.trim() === "" ? 0 : parseRupees(bank);
-  // Cash received from the customer; empty means they pay the rest in cash.
+  // Cash received. Empty box: a walk-in pays the rest in cash; a customer's
+  // bill goes on udhaar and payments are added later (Sales or Add recovery).
   const cashDue = net !== null && bankPaisa !== null ? Math.max(0, net - bankPaisa) : null;
-  const tendered = cash.trim() === "" ? null : parseRupees(cash);
+  const tendered = cash.trim() === "" ? (customer ? 0 : null) : parseRupees(cash);
   const split =
     net !== null && bankPaisa !== null && (cash.trim() === "" || tendered !== null)
       ? splitPayment(net, bankPaisa, tendered)
@@ -185,6 +221,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
   function reset() {
     setRows([]);
     setDiscount("");
+    setItemDisc(false);
     setCash("");
     setBank("");
     setWalkIn(false);
@@ -202,7 +239,8 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     if (rows.some((r) => !r.description.trim())) return setError("Every line needs an item name.");
     if (gross === null || net === null)
       return setError("Check the quantities and prices: whole quantities, prices like 150 or 150.50.");
-    if (discountPaisa === null || net < 0) return setError("The discount must be an amount no bigger than the total.");
+    if (discountPaisa === null || net < 0)
+      return setError("Check the discounts: an amount like 50, or a percent like 5 or 2.5, not more than the total.");
     if (bankPaisa === null || (cash.trim() !== "" && tendered === null)) return setError("Check the cash and card amounts.");
     if (bankPaisa > net) return setError("Card / bank is more than the bill.");
     if (split === null) return setError("Check the cash and card amounts.");
@@ -248,12 +286,12 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
   }
 
   function onFormKey(e: KeyboardEvent) {
-    if (e.key === "F10") {
-      e.preventDefault();
-      void save(true);
-    } else if (e.key === "Enter" && e.ctrlKey) {
+    if (e.key === "F10" || (e.key === "Enter" && e.ctrlKey)) {
       e.preventDefault();
       void save(false);
+    } else if (e.key.toLowerCase() === "p" && e.ctrlKey) {
+      e.preventDefault();
+      void save(true);
     }
   }
 
@@ -322,6 +360,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
                 <th className="num">Qty</th>
                 <th>Unit</th>
                 <th className="num">Price (Rs)</th>
+                {itemDisc && <th className="num">Disc. %</th>}
                 <th className="num">Amount</th>
                 <th aria-label="Remove" />
               </tr>
@@ -385,8 +424,28 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
                         onChange={(e) => update(i, { price: e.target.value })}
                       />
                     </td>
+                    {itemDisc && (
+                      <td className="disc">
+                        <input
+                          aria-label={`Discount percent on ${r.description}`}
+                          className="num"
+                          inputMode="decimal"
+                          placeholder="0"
+                          value={r.disc}
+                          onChange={(e) => update(i, { disc: e.target.value })}
+                        />
+                      </td>
+                    )}
                     <td className="num">
-                      {amount === null ? <span className="error">check</span> : formatPaisa(amount)}
+                      {amount === null ? (
+                        <span className="error">check</span>
+                      ) : (
+                        <>
+                          {formatPaisa(amount - (lineDiscount(r, amount) ?? 0))}
+                          {r.disc.trim() !== "" && lineDiscount(r, amount) === null && <small className="error">bad %</small>}
+                          {(lineDiscount(r, amount) ?? 0) > 0 && <small>was {formatPaisa(amount)}</small>}
+                        </>
+                      )}
                     </td>
                     <td>
                       <button
@@ -461,11 +520,17 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
             <dt>Items</dt>
             <dd>{gross === null ? "—" : formatPaisa(gross)}</dd>
           </div>
+          {itemDiscounts !== null && itemDiscounts > 0 && (
+            <div>
+              <dt>Item discounts</dt>
+              <dd>−{formatPaisa(itemDiscounts)}</dd>
+            </div>
+          )}
           <div>
             <dt>
-              <label htmlFor="discount">Discount</label>
+              <label htmlFor="discount">Bill discount</label>
             </dt>
-            <dd>
+            <dd className="disc-box">
               <input
                 id="discount"
                 className="num"
@@ -474,32 +539,45 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
               />
+              <div className="segmented small" role="radiogroup" aria-label="Discount in">
+                {(["rs", "percent"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={discountMode === m}
+                    className={discountMode === m ? "on" : ""}
+                    onClick={() => setDiscountMode(m)}
+                  >
+                    {m === "rs" ? "Rs" : "%"}
+                  </button>
+                ))}
+              </div>
             </dd>
           </div>
+          {discount.trim() !== "" && billDiscount !== null && discountMode === "percent" && (
+            <div>
+              <dt />
+              <dd>
+                <small>−{formatPaisa(billDiscount)}</small>
+              </dd>
+            </div>
+          )}
         </dl>
+        <label className="check">
+          <input type="checkbox" checked={itemDisc} onChange={(e) => setItemDisc(e.target.checked)} /> Discount on single items
+        </label>
         <div className="grand" aria-live="polite">
           <span>Total</span>
           <strong>{net === null ? "—" : formatPaisa(net)}</strong>
         </div>
 
-        {customer && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              setCash("0");
-              setBank("");
-            }}
-          >
-            Put the whole bill on udhaar
-          </button>
-        )}
         <label>
-          Cash received
+          Cash received {customer && <small className="inline-hint">empty = all on udhaar</small>}
           <input
             className="num big-input"
             inputMode="decimal"
-            placeholder={cashDue === null ? "" : rupeeText(cashDue)}
+            placeholder={customer ? "0" : cashDue === null ? "" : rupeeText(cashDue)}
             value={cash}
             onChange={(e) => setCash(e.target.value)}
           />
@@ -541,18 +619,18 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
           type="button"
           className="big-button"
           disabled={busy || rows.length === 0}
-          onClick={() => void save(true)}
+          onClick={() => void save(false)}
         >
-          Save & print <kbd>F10</kbd>
+          Save bill <kbd>F10</kbd>
         </button>
         <div className="pay-actions">
           <button
             type="button"
             className="secondary"
             disabled={busy || rows.length === 0}
-            onClick={() => void save(false)}
+            onClick={() => void save(true)}
           >
-            Save only <kbd>Ctrl+Enter</kbd>
+            Save & print <kbd>Ctrl+P</kbd>
           </button>
           <button type="button" className="secondary" disabled={rows.length === 0} onClick={reset}>
             Clear
