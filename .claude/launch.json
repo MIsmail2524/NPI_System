@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "desktop-ui",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd apps/desktop && VITE_PREVIEW=1 pnpm exec vite build --outDir dist-preview --emptyOutDir >/dev/null && pnpm exec vite preview --outDir dist-preview --port 4173 --strictPort"],
+      "port": 4173
+    }
+  ]
+}
