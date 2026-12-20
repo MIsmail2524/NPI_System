@@ -1,6 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
+import { checkPayment } from "./billMath";
+import { Field, MoneyInput } from "./fields";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
+import { friendly } from "./toast";
 
 const FREQUENCIES: [Frequency, string][] = [
   ["daily", "Daily"],
@@ -108,8 +111,17 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
   const [optIn, setOptIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const phoneErr = (v: string) =>
+    v.trim() && !/^\+?\d{10,13}$/.test(v.replace(/[\s-]/g, "")) ? "Phone must be like 03001234567" : null;
+  const cnicErr = cnic.trim() && !/^\d{5}-?\d{7}-?\d$/.test(cnic.trim()) ? "CNIC must be like 35202-1234567-1" : null;
+  const problems = [phoneErr(phone), phoneErr(phone2), cnicErr].filter(Boolean);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (problems.length > 0) {
+      setError(`Fix the box marked in red: ${problems[0]}.`);
+      return;
+    }
     const amount = installment.trim() ? parseRupees(installment) : null;
     if (installment.trim() && (amount === null || amount <= 0)) {
       setError("Recovery amount must be like 500 or 500.50");
@@ -138,18 +150,16 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
         Name
         <input autoFocus required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
-      <label>
-        Phone
-        <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      </label>
+      <Field label="Phone (for WhatsApp receipts)" error={phoneErr(phone)}>
+        {(p) => <input {...p} inputMode="tel" placeholder="03001234567" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+\- ]/g, ""))} />}
+      </Field>
       <label>
         Customer number
         <input value={code} onChange={(e) => setCode(e.target.value)} />
       </label>
-      <label>
-        Second phone
-        <input inputMode="tel" value={phone2} onChange={(e) => setPhone2(e.target.value)} />
-      </label>
+      <Field label="Second phone (optional)" error={phoneErr(phone2)}>
+        {(p) => <input {...p} inputMode="tel" value={phone2} onChange={(e) => setPhone2(e.target.value.replace(/[^\d+\- ]/g, ""))} />}
+      </Field>
       <label>
         City
         <input value={city} onChange={(e) => setCity(e.target.value)} />
@@ -179,10 +189,9 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
         <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} /> Agrees to marketing
         messages on WhatsApp
       </label>
-      <label>
-        CNIC
-        <input placeholder="12345-1234567-1" value={cnic} onChange={(e) => setCnic(e.target.value)} />
-      </label>
+      <Field label="CNIC (optional)" error={cnicErr || null}>
+        {(p) => <input {...p} placeholder="35202-1234567-1" value={cnic} onChange={(e) => setCnic(e.target.value.replace(/[^\d-]/g, "").slice(0, 15))} />}
+      </Field>
       <label>
         Area
         <input value={area} onChange={(e) => setArea(e.target.value)} />
@@ -228,11 +237,13 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
 
   async function receive(e: FormEvent) {
     e.preventDefault();
-    const paisa = parseRupees(amount);
-    if (paisa === null || paisa <= 0) {
-      setMessage({ ok: false, text: "Enter an amount like 1500 or 1500.50." });
+    const check = checkPayment(amount, customer?.balance ?? 0);
+    if (check.paisa === null) {
+      setMessage({ ok: false, text: `${check.problem}.` });
+      amountRef.current?.focus();
       return;
     }
+    const paisa = check.paisa;
     try {
       await api.recordPaymentBy(id, paisa, method);
       setAmount("");
@@ -242,11 +253,12 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
       });
       onChanged();
     } catch (err) {
-      setMessage({ ok: false, text: String(err) });
+      setMessage({ ok: false, text: `Not saved: ${friendly(err)}` });
     }
   }
 
   if (!customer) return null;
+  const typed = amount.trim() ? checkPayment(amount, customer.balance) : null;
   return (
     <div className="card">
       <div className="customer-head">
@@ -263,9 +275,9 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
       <form className="receive" onSubmit={receive} aria-label="Receive payment">
         <h3>Receive payment</h3>
         <div className="receive-row">
-          <label>
-            Amount (Rs)
-            <input ref={amountRef} className="num big-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <label className="amount-label">
+            Amount
+            <MoneyInput big inputRef={amountRef} aria-invalid={!!typed?.problem} value={amount} onChange={setAmount} />
           </label>
           <div className="segmented" role="radiogroup" aria-label="Paid by">
             {(["cash", "bank"] as const).map((m) => (
@@ -288,8 +300,10 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
             Full balance {formatPaisa(customer.balance)}
           </button>
         )}
+        {typed?.warning && typed.paisa !== null && <p className="warn-note">⚠ {typed.warning}</p>}
         {message && (
           <p role={message.ok ? "status" : "alert"} className={message.ok ? "ok" : "error"}>
+            {message.ok ? "✓ " : "⚠ "}
             {message.text}
           </p>
         )}

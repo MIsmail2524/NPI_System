@@ -1,6 +1,9 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, SaleRow } from "./api";
-import { formatPaisa, parseRupees, rupeeText } from "./money";
+import { checkPayment } from "./billMath";
+import { MoneyInput } from "./fields";
+import { formatPaisa, rupeeText } from "./money";
+import { friendly, useToast } from "./toast";
 
 /** All bills, newest first, with what is still owed; payments are added here. */
 export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
@@ -9,6 +12,7 @@ export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged
   const [rows, setRows] = useState<SaleRow[]>([]);
   const [paying, setPaying] = useState<SaleRow | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const toast = useToast();
 
   const load = useCallback(() => {
     api.sales(query, unpaidOnly).then(setRows).catch((e) => setMessage(String(e)));
@@ -89,8 +93,8 @@ export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged
                     onClick={() =>
                       api
                         .printReceipt(r.id)
-                        .then(() => setMessage(`Printed ${r.number} (marked DUPLICATE).`))
-                        .catch((e) => setMessage(`Did not print: ${String(e)}`))
+                        .then(() => toast("ok", `Printed ${r.number} (marked DUPLICATE).`))
+                        .catch((e) => toast("error", `Did not print: ${friendly(e)}`))
                     }
                   >
                     Print
@@ -114,7 +118,7 @@ export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged
           onClose={() => setPaying(null)}
           onSaved={(text) => {
             setPaying(null);
-            setMessage(text);
+            toast("ok", text);
             onChanged();
           }}
         />
@@ -131,15 +135,16 @@ function PaymentDialog({ sale, onClose, onSaved }: { sale: SaleRow; onClose: () 
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const paisa = parseRupees(amount);
-    if (paisa === null || paisa <= 0) return setError("Enter an amount like 1500 or 1500.50.");
+    const check = checkPayment(amount, sale.remaining);
+    if (check.paisa === null) return setError(`${check.problem}.`);
+    const paisa = check.paisa;
     if (!sale.customer_id) return;
     setBusy(true);
     try {
       await api.recordPaymentBy(sale.customer_id, paisa, method);
       onSaved(`Received ${formatPaisa(paisa)} from ${sale.customer_name ?? "customer"} for bill ${sale.number}.`);
     } catch (err) {
-      setError(String(err));
+      setError(`Not saved: ${friendly(err)}`);
       setBusy(false);
     }
   }
@@ -152,10 +157,13 @@ function PaymentDialog({ sale, onClose, onSaved }: { sale: SaleRow; onClose: () 
           <strong>{sale.customer_name}</strong> · bill {sale.number}
           <small>Still owed on this bill: {formatPaisa(sale.remaining)}</small>
         </p>
-        <label>
-          Amount received (Rs)
-          <input autoFocus className="num big-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onFocus={(e) => e.target.select()} />
+        <label className="amount-label">
+          Amount received
+          <MoneyInput big autoFocus value={amount} onChange={setAmount} />
         </label>
+        {checkPayment(amount, sale.remaining).warning && (
+          <p className="warn-note">⚠ More than still owed on this bill. The extra goes to the customer's oldest other bills, then advance.</p>
+        )}
         <div className="segmented" role="radiogroup" aria-label="Paid by">
           {(["cash", "bank"] as const).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={method === m} className={method === m ? "on" : ""} onClick={() => setMethod(m)}>

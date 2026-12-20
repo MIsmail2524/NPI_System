@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, PaymentMethod, Product, Supplier } from "./api";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
+import { FormDialog, MethodChoice, MoneyInput, QtyStepper } from "./fields";
 import { ProductFinder } from "./ProductFinder";
+import { friendly, useToast } from "./toast";
 import { NIL } from "./Products";
 
 type Line = { product: Product; quantity: string; factor: number; cost: string };
@@ -14,6 +16,8 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
   const [paidCash, setPaidCash] = useState("");
   const [paidBank, setPaidBank] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"supplier" | "pay" | null>(null);
+  const toast = useToast();
 
   const loadSuppliers = () =>
     api
@@ -67,42 +71,41 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
         paid_cash: cash,
         paid_bank: bank,
       });
-      setMessage(`Purchase saved: ${formatPaisa(total)}, owed ${formatPaisa(total - cash - bank)}.`);
+      toast("ok", `Purchase saved: ${formatPaisa(total)}, still owed to supplier ${formatPaisa(total - cash - bank)}.`);
+      setMessage(null);
       setLines([]);
       setInvoiceNo("");
       setPaidCash("");
       setPaidBank("");
       onChanged();
     } catch (err) {
-      setMessage(String(err));
+      setMessage(`Not saved: ${friendly(err)}`);
     }
   }
 
-  async function addSupplier() {
-    const name = window.prompt("Supplier name");
-    if (!name) return;
-    const phone = window.prompt("Phone (optional)") || null;
-    try {
-      const id = await api.saveSupplier({ id: NIL, name, phone, address: null, code: null });
-      await loadSuppliers();
-      setSupplierId(id);
-    } catch (err) {
-      setMessage(String(err));
-    }
+  async function addSupplier(name: string, phone: string) {
+    if (!name.trim()) throw new Error("Type the supplier's name");
+    const id = await api.saveSupplier({
+      id: NIL,
+      name: name.trim(),
+      phone: phone.trim() || null,
+      address: null,
+      code: null,
+    });
+    await loadSuppliers();
+    setSupplierId(id);
+    toast("ok", `Supplier ${name.trim()} added.`);
   }
 
-  async function paySupplier() {
-    if (!supplierId) return setMessage("Choose the supplier first.");
-    const amount = parseRupees(window.prompt("Amount paid (Rs)") ?? "");
-    if (amount === null || amount <= 0) return;
-    const method: PaymentMethod = window.confirm("Paid by bank / cheque? (Cancel = cash)") ? "bank" : "cash";
-    try {
-      await api.recordSupplierPayment(supplierId, amount, method);
-      setMessage(`Paid ${formatPaisa(amount)} (${method}).`);
-      onChanged();
-    } catch (err) {
-      setMessage(String(err));
-    }
+  async function paySupplier(amountText: string, method: PaymentMethod) {
+    const amount = parseRupees(amountText);
+    if (amount === null || amount <= 0) throw new Error("Amount must be like 5000 or 5000.50");
+    await api.recordSupplierPayment(supplierId, amount, method);
+    toast(
+      "ok",
+      `Paid ${formatPaisa(amount)} to ${suppliers.find((x) => x.id === supplierId)?.name ?? "supplier"} (${method === "cash" ? "cash" : "bank"}).`,
+    );
+    onChanged();
   }
 
   return (
@@ -124,10 +127,14 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
           <input value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
         </label>
         <div className="actions">
-          <button type="button" className="secondary" onClick={() => void addSupplier()}>
+          <button type="button" className="secondary" onClick={() => setDialog("supplier")}>
             New supplier
           </button>
-          <button type="button" className="secondary" onClick={() => void paySupplier()}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => (supplierId ? setDialog("pay") : setMessage("Choose the supplier first."))}
+          >
             Pay supplier
           </button>
         </div>
@@ -152,11 +159,10 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
               <tr key={i}>
                 <td>{l.product.name}</td>
                 <td>
-                  <input
-                    className="num"
-                    aria-label="Quantity"
+                  <QtyStepper
+                    label={`quantity of ${l.product.name}`}
                     value={l.quantity}
-                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))}
+                    onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: v } : x)))}
                   />
                 </td>
                 <td>
@@ -175,11 +181,10 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
                   </select>
                 </td>
                 <td>
-                  <input
-                    className="num"
-                    aria-label="Cost"
+                  <MoneyInput
+                    aria-label={`Cost of ${l.product.name}`}
                     value={l.cost}
-                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)))}
+                    onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: v } : x)))}
                   />
                 </td>
                 <td className="num">{lineTotal(l) === null ? "—" : formatPaisa(lineTotal(l) as number)}</td>
@@ -196,18 +201,112 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
       <div className="totals">
         <span>Total: {total === null ? "—" : formatPaisa(total)}</span>
         <label>
-          Paid cash (Rs)
-          <input className="num" inputMode="decimal" value={paidCash} onChange={(e) => setPaidCash(e.target.value)} />
+          Paid cash now
+          <MoneyInput placeholder="0" value={paidCash} onChange={setPaidCash} />
         </label>
         <label>
-          Paid by bank (Rs)
-          <input className="num" inputMode="decimal" value={paidBank} onChange={(e) => setPaidBank(e.target.value)} />
+          Paid by bank now
+          <MoneyInput placeholder="0" value={paidBank} onChange={setPaidBank} />
         </label>
       </div>
       {message && <p role="status">{message}</p>}
       <button className="big-button purchase-save" onClick={() => void save()} disabled={lines.length === 0}>
         Save purchase
       </button>
+      {dialog === "supplier" && (
+        <SupplierDialog
+          onCancel={() => setDialog(null)}
+          onSave={async (n, p) => {
+            await addSupplier(n, p);
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === "pay" && (
+        <PayDialog
+          supplier={suppliers.find((x) => x.id === supplierId)?.name ?? ""}
+          onCancel={() => setDialog(null)}
+          onSave={async (a, m) => {
+            await paySupplier(a, m);
+            setDialog(null);
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+function SupplierDialog({
+  onSave,
+  onCancel,
+}: {
+  onSave: (name: string, phone: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <FormDialog
+      title="New supplier"
+      submitLabel="Add supplier"
+      busy={busy}
+      error={error}
+      onCancel={onCancel}
+      onSubmit={() => {
+        setBusy(true);
+        onSave(name, phone).catch((e) => {
+          setError(friendly(e));
+          setBusy(false);
+        });
+      }}
+    >
+      <label>
+        Supplier name
+        <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        Phone (optional)
+        <input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+\- ]/g, ""))} />
+      </label>
+    </FormDialog>
+  );
+}
+
+function PayDialog({
+  supplier,
+  onSave,
+  onCancel,
+}: {
+  supplier: string;
+  onSave: (amount: string, method: PaymentMethod) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <FormDialog
+      title={`Pay ${supplier}`}
+      submitLabel="Save payment"
+      busy={busy}
+      error={error}
+      onCancel={onCancel}
+      onSubmit={() => {
+        setBusy(true);
+        onSave(amount, method).catch((e) => {
+          setError(friendly(e));
+          setBusy(false);
+        });
+      }}
+    >
+      <label className="amount-label">
+        Amount paid
+        <MoneyInput big autoFocus value={amount} onChange={setAmount} />
+      </label>
+      <MethodChoice value={method} onChange={setMethod} />
+    </FormDialog>
   );
 }

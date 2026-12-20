@@ -1,7 +1,9 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { api, Customer, Dashboard } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
+import { Confirm, MoneyInput } from "./fields";
 import { formatPaisa, parseRupees } from "./money";
+import { friendly, useToast } from "./toast";
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
@@ -19,13 +21,17 @@ function Panel({ title, children, onSubmit }: { title: string; children: ReactNo
 /** Wrap a save action with validation and a status message. */
 function useAction(onDone: () => void) {
   const [message, setMessage] = useState<string | null>(null);
-  async function run(fn: () => Promise<unknown>, success: string) {
+  const toast = useToast();
+  async function run(fn: () => Promise<unknown>, success: string): Promise<boolean> {
     try {
       await fn();
-      setMessage(success);
+      setMessage(null);
+      toast("ok", success);
       onDone();
+      return true;
     } catch (err) {
-      setMessage(String(err));
+      toast("error", `Not saved: ${friendly(err)}`);
+      return false;
     }
   }
   return { message, setMessage, run };
@@ -43,9 +49,11 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
         e.preventDefault();
         const paisa = parseRupees(amount);
         if (!category.trim() || paisa === null || paisa <= 0) return setMessage("Enter a category and an amount.");
-        void run(() => api.recordExpense(category, paisa, note || null), `Expense of ${formatPaisa(paisa)} saved.`).then(() => {
-          setAmount("");
-          setNote("");
+        void run(() => api.recordExpense(category, paisa, note || null), `Expense of ${formatPaisa(paisa)} saved.`).then((ok) => {
+          if (ok) {
+            setAmount("");
+            setNote("");
+          }
         });
       }}
     >
@@ -59,14 +67,18 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
         </datalist>
       </label>
       <label>
-        Amount (Rs)
-        <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        Amount
+        <MoneyInput value={amount} onChange={setAmount} />
       </label>
       <label>
         Note
         <input value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="alert" className="error">
+          ⚠ {message}
+        </p>
+      )}
       <button type="submit">Save expense</button>
     </Panel>
   );
@@ -88,14 +100,14 @@ function ReturnForm({ onDone }: { onDone: () => void }) {
         if (!refundCash && !customer) return setMessage("Choose the customer whose account is reduced.");
         void run(
           () => api.recordReturn(customer?.id ?? null, paisa, refundCash, reason),
-          "Return saved. Managers and owners only — a cashier's return is refused by the server.",
+          `Return of ${formatPaisa(paisa)} saved.`,
         );
       }}
     >
       <CustomerPicker label="Customer" value={customer} onChange={setCustomer} />
       <label>
-        Amount (Rs)
-        <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        Amount
+        <MoneyInput value={amount} onChange={setAmount} />
       </label>
       <label className="check">
         <input type="checkbox" checked={refundCash} onChange={(e) => setRefundCash(e.target.checked)} /> Refund cash
@@ -105,7 +117,11 @@ function ReturnForm({ onDone }: { onDone: () => void }) {
         Reason
         <input value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="alert" className="error">
+          ⚠ {message}
+        </p>
+      )}
       <button type="submit">Save return</button>
     </Panel>
   );
@@ -145,13 +161,17 @@ function HandoverForm({ onDone }: { onDone: () => void }) {
         </select>
       </label>
       <label>
-        Cash counted (Rs)
-        <input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} />
+        Cash counted
+        <MoneyInput value={counted} onChange={setCounted} />
       </label>
       {agent && parseRupees(counted) !== null && (parseRupees(counted) as number) < agent.holding && (
         <p className="owes">Short by {formatPaisa(agent.holding - (parseRupees(counted) as number))} — only the owner can accept a shortage.</p>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="alert" className="error">
+          ⚠ {message}
+        </p>
+      )}
       <button type="submit">Record handover</button>
     </Panel>
   );
@@ -166,6 +186,7 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     api.dayReport().then((r) => setExpected(r.cash_balance)).catch(() => setExpected(null));
   }, []);
+  const [confirming, setConfirming] = useState(false);
   const paisa = parseRupees(counted);
   return (
     <Panel
@@ -173,17 +194,41 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         if (paisa === null) return setMessage("Count the drawer and enter the total.");
-        void run(() => api.recordDayClose(date, paisa, note || null), "Day closed.");
+        setMessage(null);
+        setConfirming(true);
       }}
     >
+      {confirming && paisa !== null && (
+        <Confirm
+          title={`Close ${date}?`}
+          confirmLabel="Yes, close the day"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            void run(() => api.recordDayClose(date, paisa, note || null), `Day ${date} closed.`);
+          }}
+        >
+          <p>
+            Counted <strong>{formatPaisa(paisa)}</strong>
+            {expected !== null && (
+              <>
+                {" "}
+                against <strong>{formatPaisa(expected)}</strong> expected
+                {paisa !== expected && <> (difference {formatPaisa(paisa - expected)})</>}
+              </>
+            )}
+            . Closing records this count; it cannot be changed afterwards.
+          </p>
+        </Confirm>
+      )}
       <label>
         Business date
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
       <p>Expected in drawer: {expected === null ? "sync to see" : formatPaisa(expected)}</p>
       <label>
-        Cash counted (Rs)
-        <input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} />
+        Cash counted
+        <MoneyInput value={counted} onChange={setCounted} />
       </label>
       {expected !== null && paisa !== null && paisa !== expected && (
         <p className="owes">Difference {formatPaisa(paisa - expected)} — needs a manager or owner.</p>
@@ -192,7 +237,11 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
         Note
         <input value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {message && <p role="status">{message}</p>}
+      {message && (
+        <p role="alert" className="error">
+          ⚠ {message}
+        </p>
+      )}
       <button type="submit">Close day</button>
     </Panel>
   );

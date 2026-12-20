@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, Product, StockLine } from "./api";
+import { QtyStepper } from "./fields";
 import { ProductFinder } from "./ProductFinder";
+import { friendly, useToast } from "./toast";
 import { NIL } from "./Products";
 
 const KINDS: Record<string, string> = {
@@ -27,6 +29,7 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const toast = useToast();
 
   const [filterProduct, setFilterProduct] = useState("");
   const [items, setItems] = useState<[string, string][]>([]);
@@ -91,6 +94,7 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
         note: note || null,
         location: location || null,
       });
+      toast("ok", `${direction === "in" ? "Stock in" : "Stock out"} saved: ${parsed.length} item(s)${location ? (direction === "in" ? ` into ${location}` : ` from ${location}`) : ""}.`);
       setMessage({
         ok: true,
         text: `${direction === "in" ? "Stock in" : "Stock out"} saved: ${parsed.length} item(s)${location ? (direction === "in" ? ` into ${location}` : ` from ${location}`) : ""}.`,
@@ -101,7 +105,7 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
       setNote("");
       onChanged();
     } catch (err) {
-      setMessage({ ok: false, text: String(err) });
+      setMessage({ ok: false, text: `Not saved: ${friendly(err)}` });
     }
   }
 
@@ -152,13 +156,10 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
                     {l.product.category && <small>{l.product.category}</small>}
                   </td>
                   <td>
-                    <input
-                      aria-label={`Quantity of ${l.product.name}`}
-                      className="num qty-input"
-                      inputMode="numeric"
+                    <QtyStepper
+                      label={`quantity of ${l.product.name}`}
                       value={l.quantity}
-                      onFocus={(e) => e.target.select()}
-                      onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))}
+                      onChange={(v) => setLines(lines.map((x, j) => (j === i ? { ...x, quantity: v } : x)))}
                     />
                   </td>
                   <td>
