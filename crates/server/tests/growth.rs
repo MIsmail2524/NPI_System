@@ -111,6 +111,7 @@ async fn stock_in_and_out_keep_a_full_register(db: PgPool) {
                 "move_id": Uuid::now_v7(), "direction": direction,
                 "lines": [{ "product_id": pipe, "quantity": quantity, "unit_factor": factor }],
                 "party": party, "reference": reference, "note": "  ",
+                "location": if direction == "in" { "Godam 1" } else { "Sargodha Dukan" },
             }),
         )
     };
@@ -150,6 +151,47 @@ async fn stock_in_and_out_keep_a_full_register(db: PgPool) {
     assert_eq!(rows[1]["quantity"], 24);
     assert_eq!(rows[1]["party"], "Karachi Traders");
     assert_eq!(rows[1]["reason"], Value::Null); // blank note is not stored
+    assert_eq!(rows[1]["location"], "Godam 1");
+    assert_eq!(rows[0]["location"], "Sargodha Dukan");
+    let (_, godam) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/stock/movements?product_id={pipe}&location=Godam%201"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(godam.as_array().unwrap().len(), 1);
+
+    // The shop names its godowns once; the list is offered on stock in / out.
+    let (status, settings) = call(
+        &app,
+        Method::PUT,
+        "/v1/settings",
+        Some(&owner),
+        Some(json!({
+            "cashier_discount_bps": 200, "receipt_header": "", "receipt_footer": "Thank you!", "receipt_width": 48,
+            "stock_locations": ["Sargodha Dukan", " Godam 1 ", "Godam 2"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    assert_eq!(
+        settings["stock_locations"],
+        json!(["Sargodha Dukan", "Godam 1", "Godam 2"])
+    );
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/v1/settings",
+        Some(&owner),
+        Some(json!({
+            "cashier_discount_bps": 200, "receipt_header": "", "receipt_footer": "", "receipt_width": 48,
+            "stock_locations": ["  "],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
         call(&app, Method::GET, "/v1/stock/movements", Some(&agent), None)
             .await

@@ -33,6 +33,7 @@ pub struct StockQuery {
     pub from: Option<Date>,
     pub to: Option<Date>,
     pub kind: Option<String>,
+    pub location: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -46,6 +47,7 @@ pub struct StockLine {
     pub party: Option<String>,
     pub reference: Option<String>,
     pub reason: Option<String>,
+    pub location: Option<String>,
     pub source_id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     pub occurred_at: OffsetDateTime,
@@ -76,7 +78,7 @@ pub async fn stock_movements(
                FROM stock_movements m
               WHERE ($1::uuid IS NULL OR m.product_id = $1))
          SELECT r.id, r.product_id, p.name AS product_name, r.quantity, r.kind, r.party,
-                r.reference, r.reason, r.source_id, r.occurred_at, u.name AS user_name,
+                r.reference, r.reason, r.location, r.source_id, r.occurred_at, u.name AS user_name,
                 r.balance_after::bigint AS balance_after
            FROM running r
            JOIN products p ON p.id = r.product_id
@@ -85,6 +87,7 @@ pub async fn stock_movements(
           WHERE r.occurred_at >= ($2::date)::timestamp AT TIME ZONE t.timezone
             AND r.occurred_at <  ($3::date + 1)::timestamp AT TIME ZONE t.timezone
             AND ($4::text IS NULL OR r.kind = $4)
+            AND ($5::text IS NULL OR r.location = $5)
           ORDER BY r.occurred_at DESC, r.id DESC
           LIMIT 2000",
     )
@@ -92,6 +95,7 @@ pub async fn stock_movements(
     .bind(from)
     .bind(to)
     .bind(q.kind.as_deref())
+    .bind(q.location.as_deref())
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
