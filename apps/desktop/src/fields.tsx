@@ -9,8 +9,8 @@ import { formatPaisa } from "./money";
 export function cleanMoney(text: string): string {
   const t = text.replace(/,/g, "").replace(/[^\d.]/g, "");
   const [whole, ...rest] = t.split(".");
-  if (rest.length === 0) return whole.slice(0, 13);
-  return `${whole.slice(0, 13)}.${rest.join("").slice(0, 2)}`;
+  if (rest.length === 0) return whole.slice(0, 10);
+  return `${whole.slice(0, 10)}.${rest.join("").slice(0, 2)}`;
 }
 
 /** Keep digits only (whole quantities). */
