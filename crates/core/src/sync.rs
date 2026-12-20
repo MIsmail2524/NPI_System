@@ -332,11 +332,18 @@ pub fn clean_phone(raw: &str) -> Option<String> {
     Some(if plus { format!("+{digits}") } else { digits })
 }
 
+/// Largest amount of one payment or bill: Rs 1,000,000,000 (100 crore).
+/// Far above any real shop transaction; stops typos and abuse from creating
+/// amounts that could overflow totals.
+pub const MAX_AMOUNT: i64 = 100_000_000_000;
+
 fn positive(amount: i64) -> CoreResult<Paisa> {
-    if amount > 0 {
-        Ok(Paisa::new(amount))
-    } else {
+    if amount <= 0 {
         Err(CoreError::NonPositiveAmount)
+    } else if amount > MAX_AMOUNT {
+        Err(CoreError::Invalid("amount is more than Rs 1,000,000,000"))
+    } else {
+        Ok(Paisa::new(amount))
     }
 }
 
@@ -420,6 +427,9 @@ impl BillData {
         let mut total = Paisa::ZERO;
         for line in &self.lines {
             total = total.checked_add(line.amount()?)?;
+        }
+        if total.get() > MAX_AMOUNT {
+            return Err(CoreError::Invalid("bill is more than Rs 1,000,000,000"));
         }
         Ok(total)
     }
@@ -1318,5 +1328,12 @@ mod tests {
         assert_eq!(json["occurred_at"], "1970-01-01T00:00:00Z");
         let back: PushItem = serde_json::from_value(json).unwrap();
         assert_eq!(back.idempotency_key, Uuid::nil());
+    }
+
+    #[test]
+    fn amounts_have_a_ceiling() {
+        assert!(positive(MAX_AMOUNT).is_ok());
+        assert!(positive(MAX_AMOUNT + 1).is_err());
+        assert!(positive(0).is_err());
     }
 }

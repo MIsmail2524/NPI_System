@@ -191,10 +191,12 @@ async fn low_stock_alert(
 }
 
 fn positive(amount: i64) -> Result<Paisa, ItemError> {
-    if amount > 0 {
-        Ok(Paisa::new(amount))
-    } else {
+    if amount <= 0 {
         Err(reject("amount must be greater than zero"))
+    } else if amount > MAX_AMOUNT {
+        Err(reject("amount is more than Rs 1,000,000,000"))
+    } else {
+        Ok(Paisa::new(amount))
     }
 }
 
