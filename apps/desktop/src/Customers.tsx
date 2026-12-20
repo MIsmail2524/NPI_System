@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
 import { checkPayment } from "./billMath";
 import { Avatar, BalanceBadge, EmptyState, Field, MoneyInput } from "./fields";
-import { formatPaisa, parseRupees, rupeeText } from "./money";
+import { formatPaisa, parseRupees, rupeeText, formatPhone } from "./money";
 import { friendly } from "./toast";
 
 const FREQUENCIES: [Frequency, string][] = [
@@ -68,7 +68,7 @@ export function Customers({ refreshKey, onChanged }: { refreshKey: number; onCha
                 <Avatar name={c.name} />
                 <span className="grow">
                   <strong>{c.name}</strong>
-                  <small>{[c.phone, c.area].filter(Boolean).join(" · ")}</small>
+                  <small>{[formatPhone(c.phone), c.area].filter(Boolean).join(" · ")}</small>
                 </span>
                 <BalanceBadge balance={c.balance} />
               </button>
@@ -141,7 +141,7 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
         await api.saveCustomer({
           name, phone, cnic, area, address, code, phone2, city,
           allow_credit: allowCredit,
-          recovery_frequency: frequency || null,
+          recovery_frequency: allowCredit ? frequency || null : null,
           recovery_amount: frequency ? amount : null,
           recovery_anchor: frequency ? new Date().toISOString().slice(0, 10) : null,
           marketing_opt_in: optIn,
@@ -155,6 +155,7 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
   return (
     <form className="card" onSubmit={submit}>
       <h2>New customer</h2>
+      <p className="hint">Only the name is needed. Phone lets the shop send WhatsApp receipts.</p>
       <label>
         Name
         <input autoFocus required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
@@ -163,52 +164,61 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
         {(p) => <input {...p} inputMode="tel" placeholder="03001234567" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+\- ]/g, ""))} />}
       </Field>
       <label>
-        Customer number
-        <input value={code} onChange={(e) => setCode(e.target.value)} />
-      </label>
-      <Field label="Second phone (optional)" error={phoneErr(phone2)}>
-        {(p) => <input {...p} inputMode="tel" value={phone2} onChange={(e) => setPhone2(e.target.value.replace(/[^\d+\- ]/g, ""))} />}
-      </Field>
-      <label>
-        City
-        <input value={city} onChange={(e) => setCity(e.target.value)} />
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={allowCredit} onChange={(e) => setAllowCredit(e.target.checked)} /> Allow credit
-        (udhaar)
-      </label>
-      <label>
-        Recovery
-        <select value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency | "")}>
-          <option value="">No fixed schedule</option>
-          {FREQUENCIES.map(([f, label]) => (
-            <option key={f} value={f}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {frequency && (
-        <label>
-          Amount each time (Rs, blank = full balance)
-          <input inputMode="decimal" value={installment} onChange={(e) => setInstallment(e.target.value)} />
-        </label>
-      )}
-      <label className="check">
-        <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} /> Agrees to marketing
-        messages on WhatsApp
-      </label>
-      <Field label="CNIC (optional)" error={cnicErr || null}>
-        {(p) => <input {...p} placeholder="35202-1234567-1" value={cnic} onChange={(e) => setCnic(e.target.value.replace(/[^\d-]/g, "").slice(0, 15))} />}
-      </Field>
-      <label>
         Area
         <input value={area} onChange={(e) => setArea(e.target.value)} />
       </label>
-      <label>
-        Address
-        <input value={address} onChange={(e) => setAddress(e.target.value)} />
+
+      <fieldset className="choices">
+        <legend>Udhaar</legend>
+        <label className="check">
+          <input type="checkbox" checked={allowCredit} onChange={(e) => setAllowCredit(e.target.checked)} /> Allow credit
+          (udhaar)
+        </label>
+        {allowCredit && (
+          <label>
+            Recovery
+            <select value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency | "")}>
+              <option value="">No fixed schedule</option>
+              {FREQUENCIES.map(([f, label]) => (
+                <option key={f} value={f}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {allowCredit && frequency && (
+          <label className="amount-label">
+            Amount each time (blank = full balance)
+            <MoneyInput value={installment} onChange={setInstallment} />
+          </label>
+        )}
+      </fieldset>
+      <label className="check">
+        <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} /> Agrees to offers on WhatsApp
       </label>
+
+      <details className="more" open={!!(code || phone2 || city || cnic || address)}>
+        <summary>More details (optional): customer number, second phone, city, CNIC, address</summary>
+        <label>
+          Customer number
+          <input value={code} onChange={(e) => setCode(e.target.value)} />
+        </label>
+        <Field label="Second phone" error={phoneErr(phone2)}>
+          {(p) => <input {...p} inputMode="tel" value={phone2} onChange={(e) => setPhone2(e.target.value.replace(/[^\d+\- ]/g, ""))} />}
+        </Field>
+        <label>
+          City
+          <input value={city} onChange={(e) => setCity(e.target.value)} />
+        </label>
+        <Field label="CNIC" error={cnicErr || null}>
+          {(p) => <input {...p} placeholder="35202-1234567-1" value={cnic} onChange={(e) => setCnic(e.target.value.replace(/[^\d-]/g, "").slice(0, 15))} />}
+        </Field>
+        <label>
+          Address
+          <input value={address} onChange={(e) => setAddress(e.target.value)} />
+        </label>
+      </details>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="actions">
         <button type="submit">Save</button>
@@ -273,7 +283,7 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
       <div className="customer-head">
         <div>
           <h2>{customer.name}</h2>
-          <small>{[customer.phone, customer.area].filter(Boolean).join(" · ")}</small>
+          <small>{[formatPhone(customer.phone), customer.area].filter(Boolean).join(" · ")}</small>
         </div>
         <div className="balance-box">
           <small>{customer.balance > 0 ? "Owes" : customer.balance < 0 ? "Advance" : "Balance"}</small>

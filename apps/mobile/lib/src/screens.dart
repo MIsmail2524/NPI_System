@@ -319,7 +319,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 leading: Initials(name: c.name),
                 title: Text(c.name),
                 subtitle: Text(
-                  [c.phone, c.area].whereType<String>().join(' · '),
+                  [
+                    if (c.phone != null) formatPhone(c.phone!),
+                    c.area,
+                  ].whereType<String>().join(' · '),
                 ),
                 trailing: Text(
                   formatPaisa(c.balance),
@@ -446,6 +449,25 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final c = _customer;
     return Scaffold(
       appBar: AppBar(title: Text(c?.name ?? '')),
+      // The main action sits at the bottom, where the thumb reaches it.
+      bottomNavigationBar: c == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  height: 60,
+                  child: FilledButton.icon(
+                    onPressed: _collect,
+                    icon: const Icon(Icons.payments, size: 28),
+                    label: const Text(
+                      'Collect payment',
+                      style: TextStyle(fontSize: 18),
+                    ),
+                  ),
+                ),
+              ),
+            ),
       body: c == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -470,21 +492,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
                         ),
                         if (c.phone != null || c.area != null)
                           Text(
-                            [c.phone, c.area].whereType<String>().join(' · '),
+                            [
+                              if (c.phone != null) formatPhone(c.phone!),
+                              c.area,
+                            ].whereType<String>().join(' · '),
                           ),
                       ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 60,
-                  child: FilledButton.icon(
-                    onPressed: _collect,
-                    icon: const Icon(Icons.payments, size: 28),
-                    label: const Text(
-                      'Collect payment',
-                      style: TextStyle(fontSize: 18),
                     ),
                   ),
                 ),

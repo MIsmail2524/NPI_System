@@ -61,6 +61,7 @@
 | 2026-12-19 | Offline client logic lives in `crates/client` (no Tauri dependency) so CI can test it end-to-end; Tauri is a thin command layer | crates/client |
 | 2026-12-19 | Server sends each change's balance effect (`delta`) so the Flutter app needs no money rules | docs/SYNC.md |
 | 2026-12-19 | rusqlite pinned to 0.41 so it shares patched libsqlite3-sys 0.39 with sqlx (one `links = sqlite3` allowed) | crates/client/Cargo.toml |
+| 2026-12-21 | HCI audit (docs/research/08-hci-audit.md): focus-trapped dialogs, skip link, offline banner, grouped phones, progressive disclosure on New customer, phone Collect payment in thumb zone; contrast WCAG AA verified by script | docs/research/08-hci-audit.md |
 | 2026-12-21 | Security rounds 1–2 done (per-address sign-in limit, Rs 1,000,000,000 ceiling, Android backups off, desktop path filter); attack tests in crates/server/tests/attacks*.rs; review in docs/research/07-security-review.md | docs/research/07-security-review.md |
 | 2026-12-21 | Go-live checklist in docs/DEPLOY.md; `deploy/setup.sh <domain>` creates prod.env and starts the server; release tag builds installer (server address from repo variable RETAILOS_API_URL), named APKs and customer web zip (served at /app) | docs/DEPLOY.md |
 | 2026-12-20 | Usability pass: shared inputs in `apps/desktop/src/fields.tsx`, messages in `toast.tsx`, appearance in `appearance.ts`; preview `?fail=1` makes saves fail to test recovery; tests as three users written up | docs/research/06-usability-tests.md |

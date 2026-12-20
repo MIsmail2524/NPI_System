@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Customer } from "./api";
-import { formatPaisa } from "./money";
+import { formatPaisa, formatPhone } from "./money";
 
 /** Search-as-you-type customer selector. */
 export function CustomerPicker({
@@ -90,7 +90,7 @@ export function CustomerPicker({
                 }}
               >
                 <span>
-                  {c.name} <small>{[c.phone, c.area].filter(Boolean).join(" · ")}</small>
+                  {c.name} <small>{[formatPhone(c.phone), c.area].filter(Boolean).join(" · ")}</small>
                 </span>
                 <span className={c.balance > 0 ? "owes" : ""}>{formatPaisa(c.balance)}</span>
               </button>

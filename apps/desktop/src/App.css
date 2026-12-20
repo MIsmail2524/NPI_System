@@ -557,3 +557,14 @@ tbody tr:hover td { background: var(--hover); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --advance: #93c5fd; } }
 :root[data-theme="dark"] { --advance: #93c5fd; }
 .advance-badge { background: color-mix(in srgb, var(--advance) 16%, transparent); color: var(--advance); }
+
+/* Skip link (keyboard users), offline banner (attention) */
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 10px 14px; }
+.skip-link:focus { top: 8px; }
+.banner.offline { display: flex; align-items: center; gap: 12px; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); color: var(--fg); }
+.banner.offline button { margin-left: auto; white-space: nowrap; }
+
+/* A scanned line flashes once (attention); none with reduced motion */
+@keyframes added { from { background: color-mix(in srgb, var(--accent) 28%, transparent); } to { background: transparent; } }
+.cart tr.just-added td { animation: added 0.9s ease-out; }
+@media (prefers-reduced-motion: reduce) { .cart tr.just-added td { animation: none; outline: 2px solid var(--accent); } }

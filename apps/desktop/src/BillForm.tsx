@@ -122,6 +122,13 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  // The line a scan just added or increased flashes once, so the cashier sees it.
+  const [flash, setFlash] = useState<number | null>(null);
+  useEffect(() => {
+    if (flash === null) return;
+    const t = setTimeout(() => setFlash(null), 1000);
+    return () => clearTimeout(t);
+  }, [flash]);
   const scanRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -190,8 +197,13 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     setRows((rs) => {
       // Scanning the same item again adds one more instead of a new line.
       const same = rs.findIndex((r) => r.product?.id === p.id && r.factor === 1);
-      if (same >= 0) return rs.map((r, j) => (j === same ? { ...r, quantity: String((Number(r.quantity) || 0) + 1) } : r));
-      return [...rs, productRow(p)];
+      if (same >= 0) {
+        setFlash(rs[same].key);
+        return rs.map((r, j) => (j === same ? { ...r, quantity: String((Number(r.quantity) || 0) + 1) } : r));
+      }
+      const row = productRow(p);
+      setFlash(row.key);
+      return [...rs, row];
     });
     setNotice(p.stock <= 0 ? `${p.name}: no stock recorded. The sale is still allowed.` : null);
     setQuery("");
@@ -417,7 +429,11 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
               {rows.map((r, i) => {
                 const l = lines[i];
                 return [
-                  <tr key={r.key} className={l.problem ? "row-error" : ""}>
+                  <tr
+                    key={r.key}
+                    className={[l.problem ? "row-error" : "", flash === r.key ? "just-added" : ""].filter(Boolean).join(" ")}
+                    onAnimationEnd={() => setFlash(null)}
+                  >
                     <td>
                       {r.product ? (
                         <strong>{r.description}</strong>

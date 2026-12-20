@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, SaleRow } from "./api";
 import { checkPayment } from "./billMath";
-import { MoneyInput } from "./fields";
+import { MoneyInput, useDialogFocus } from "./fields";
 import { formatPaisa, rupeeText } from "./money";
 import { friendly, useToast } from "./toast";
 
@@ -155,8 +155,9 @@ function PaymentDialog({ sale, onClose, onSaved }: { sale: SaleRow; onClose: () 
     }
   }
 
+  const box = useDialogFocus<HTMLDivElement>();
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="pay-title" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div ref={box} className="overlay" role="dialog" aria-modal="true" aria-labelledby="pay-title" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <form className="card dialog" onSubmit={save}>
         <h2 id="pay-title">Add payment</h2>
         <p>

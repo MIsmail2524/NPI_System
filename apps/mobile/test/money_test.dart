@@ -24,4 +24,10 @@ void main() {
     expect(rupeeText(5), '0.05');
     expect(parseRupees(rupeeText(900000)), 900000);
   });
+
+  test('phone numbers are grouped for reading', () {
+    expect(formatPhone('03001234567'), '0300 1234567');
+    expect(formatPhone('+923001234567'), '+92 300 1234567');
+    expect(formatPhone('021-34567890'), '021-34567890');
+  });
 }

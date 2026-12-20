@@ -201,11 +201,12 @@ export function Confirm({
   onCancel: () => void;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const box = useDialogFocus<HTMLDivElement>();
   useEffect(() => {
     cancelRef.current?.focus();
   }, []);
   return (
-    <div className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+    <div ref={box} className="overlay" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" onKeyDown={(e) => e.key === "Escape" && onCancel()}>
       <div className="card dialog">
         <h2 id="confirm-title">{title}</h2>
         {children}
@@ -240,8 +241,9 @@ export function FormDialog({
   error?: string | null;
   children: ReactNode;
 }) {
+  const box = useDialogFocus<HTMLDivElement>();
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="form-dialog-title" onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+    <div ref={box} className="overlay" role="dialog" aria-modal="true" aria-labelledby="form-dialog-title" onKeyDown={(e) => e.key === "Escape" && onCancel()}>
       <form
         className="card dialog"
         onSubmit={(e) => {
@@ -333,4 +335,43 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
       ))}
     </div>
   );
+}
+
+/**
+ * Keyboard behaviour of a dialog: focus moves into it, Tab stays inside it,
+ * and when it closes focus returns to the control that opened it.
+ */
+export function useDialogFocus<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const box = ref.current;
+    const focusables = () =>
+      box
+        ? [...box.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter(
+            (e) => !e.hasAttribute("disabled") && e.offsetParent !== null,
+          )
+        : [];
+    if (box && !box.contains(document.activeElement)) focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !box) return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+  }, []);
+  return ref;
 }

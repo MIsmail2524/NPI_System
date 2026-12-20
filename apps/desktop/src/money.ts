@@ -39,3 +39,13 @@ export function rupeeText(paisa: number | null): string {
   const abs = Math.abs(paisa);
   return `${sign}${Math.floor(abs / 100)}.${(abs % 100).toString().padStart(2, "0")}`;
 }
+
+/** "03001234567" → "0300 1234567"; "+923001234567" → "+92 300 1234567".
+ * Grouped digits are easier to read and compare (anything else is unchanged). */
+export function formatPhone(phone: string | null | undefined): string {
+  if (!phone) return "";
+  const d = phone.replace(/[\s-]/g, "");
+  if (/^03\d{9}$/.test(d)) return `${d.slice(0, 4)} ${d.slice(4)}`;
+  if (/^\+923\d{9}$/.test(d)) return `+92 ${d.slice(3, 6)} ${d.slice(6)}`;
+  return phone;
+}
