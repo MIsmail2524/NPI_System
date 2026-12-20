@@ -32,3 +32,16 @@ String rupeeText(int paisa) {
   final abs = paisa.abs();
   return '$sign${abs ~/ 100}.${(abs % 100).toString().padLeft(2, '0')}';
 }
+
+/// "03001234567" → "0300 1234567"; "+923001234567" → "+92 300 1234567".
+/// Grouped digits are easier to read and compare; others are unchanged.
+String formatPhone(String phone) {
+  final d = phone.replaceAll(RegExp(r'[\s-]'), '');
+  if (RegExp(r'^03\d{9}$').hasMatch(d)) {
+    return '${d.substring(0, 4)} ${d.substring(4)}';
+  }
+  if (RegExp(r'^\+923\d{9}$').hasMatch(d)) {
+    return '+92 ${d.substring(3, 6)} ${d.substring(6)}';
+  }
+  return phone;
+}
