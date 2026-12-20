@@ -500,7 +500,13 @@ async fn online(
     let allowed = ONLINE_PATHS.iter().any(|p| {
         path == *p || path.starts_with(&format!("{p}/")) || path.starts_with(&format!("{p}?"))
     });
-    if !allowed || path.contains("..") || !["GET", "POST", "PUT"].contains(&method.as_str()) {
+    // Only known API paths: no parent steps, encoded characters, backslashes
+    // or full addresses that could reach another server or endpoint.
+    // (Query values may be percent-encoded, e.g. Urdu names; the path may not.)
+    let route = path.split('?').next().unwrap_or_default();
+    let suspicious =
+        path.contains("..") || route.contains('%') || path.contains('\\') || path.contains("://");
+    if !allowed || suspicious || !["GET", "POST", "PUT"].contains(&method.as_str()) {
         return Err("not allowed".into());
     }
     client.request_json(&method, &path, body).await.map_err(msg)
