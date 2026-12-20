@@ -802,15 +802,13 @@ impl Store {
             let id = parse_uuid(&id)?;
             let remaining = match bill.customer_id {
                 Some(customer) if delta > 0 => {
-                    if !accounts.contains_key(&customer) {
-                        let entries = self.account_entries(customer)?;
-                        accounts.insert(customer, allocate_oldest_first(&entries));
-                    }
-                    accounts
-                        .get(&customer)
-                        .and_then(|m| m.get(&id))
-                        .copied()
-                        .unwrap_or(0)
+                    let account = match accounts.entry(customer) {
+                        std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                        std::collections::hash_map::Entry::Vacant(e) => {
+                            e.insert(allocate_oldest_first(&self.account_entries(customer)?))
+                        }
+                    };
+                    account.get(&id).copied().unwrap_or(0)
                 }
                 _ => 0,
             };
