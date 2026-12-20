@@ -69,6 +69,8 @@ jobs:
       - name: Build installer
         working-directory: apps/desktop
         env:
+          # Server address built into the installer (repository variable).
+          RETAILOS_DEFAULT_API_URL: ${{ vars.RETAILOS_API_URL }}
           # Optional: updater signing key (docs/RUNBOOK.md → Release signing).
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -105,14 +107,34 @@ jobs:
           printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
       - run: flutter build apk --release --dart-define=RETAILOS_API_URL=${{ vars.RETAILOS_API_URL }}
+      - name: Name the APK after the app
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/retailos-${{ matrix.app }}.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-${{ matrix.app }}
-          path: apps/${{ matrix.app }}/build/app/outputs/flutter-apk/app-release.apk
+          path: apps/${{ matrix.app }}/build/retailos-${{ matrix.app }}.apk
+
+  customer-web:
+    name: Customer web app
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/customer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      # Served by Caddy under /app on the API domain, so it uses the same address.
+      - run: flutter build web --release --base-href /app/ --dart-define=RETAILOS_API_URL=${{ vars.RETAILOS_API_URL }}
+      - run: cd build/web && zip -qr ../../retailos-customer-web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: customer-web
+          path: apps/customer/retailos-customer-web.zip
 
   release:
     name: GitHub release
-    needs: [server-image, performance, desktop-windows, android]
+    needs: [server-image, performance, desktop-windows, android, customer-web]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
