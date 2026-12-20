@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'src/theme.dart';
 import 'src/api.dart';
 import 'src/appearance.dart';
 import 'src/location.dart';
@@ -50,12 +51,8 @@ class App extends StatelessWidget {
         builder: (context, _) => MaterialApp(
           title: title,
           themeMode: appearance.mode,
-          theme: ThemeData(colorSchemeSeed: const Color(0xFF1F6F5C)),
-          darkTheme: ThemeData(
-            colorSchemeSeed: const Color(0xFF1F6F5C),
-            brightness: Brightness.dark,
-            scaffoldBackgroundColor: const Color(0xFF0E0E0D),
-          ),
+          theme: brandTheme(Brightness.light),
+          darkTheme: brandTheme(Brightness.dark),
           // The phone's own text size and the app setting both apply.
           builder: (context, child) {
             final media = MediaQuery.of(context);

@@ -46,3 +46,6 @@ backup-key.txt
 # Owner's previous system and real data: never commit
 RetailOS-*/
 retailos/
+
+# Customer web app unpacked on the server from the release zip
+deploy/customer-web/

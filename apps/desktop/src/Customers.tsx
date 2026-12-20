@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
 import { checkPayment } from "./billMath";
-import { Field, MoneyInput } from "./fields";
+import { Avatar, BalanceBadge, EmptyState, Field, MoneyInput } from "./fields";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
 import { friendly } from "./toast";
 
@@ -65,15 +65,24 @@ export function Customers({ refreshKey, onChanged }: { refreshKey: number; onCha
                   setAdding(false);
                 }}
               >
-                <span>
+                <Avatar name={c.name} />
+                <span className="grow">
                   <strong>{c.name}</strong>
                   <small>{[c.phone, c.area].filter(Boolean).join(" · ")}</small>
                 </span>
-                <span className={c.balance > 0 ? "owes" : ""}>{formatPaisa(c.balance)}</span>
+                <BalanceBadge balance={c.balance} />
               </button>
             </li>
           ))}
-          {rows.length === 0 && <li className="empty">No customers found.</li>}
+          {rows.length === 0 && (
+            <li>
+              <EmptyState
+                title={query ? `No customer matches "${query}"` : "No customers yet"}
+                text={query ? "Check the spelling, or add them as a new customer." : "Add your first customer, or import them from Candela."}
+                action={{ label: "+ Add customer", run: () => setAdding(true) }}
+              />
+            </li>
+          )}
         </ul>
       </div>
       <div className="detail-pane">
@@ -89,7 +98,7 @@ export function Customers({ refreshKey, onChanged }: { refreshKey: number; onCha
         ) : selected ? (
           <CustomerDetail id={selected} refreshKey={refreshKey} onChanged={onChanged} />
         ) : (
-          <p className="empty">Select a customer to see their statement.</p>
+          <EmptyState title="Choose a customer" text="Their balance, statement and a quick payment box appear here. Search on the left, or press Enter for the first match." />
         )}
       </div>
     </section>

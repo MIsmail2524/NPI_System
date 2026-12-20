@@ -30,6 +30,7 @@ Local testing only. The demo shop and these passwords exist only in your own dev
 The demo shop has 6 products, 5 customers (one on a weekly recovery schedule), opening stock, two bills and one agent payment, all made up. For a real shop use `scripts/run.sh create-shop CODE "Shop name" "Owner name" PHONE`, which asks for the owner's password.
 
 ## Docs
+- **Going live: [`docs/DEPLOY.md`](docs/DEPLOY.md)**
 - [Engineering rules](AGENTS.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Security](docs/SECURITY.md) · [Performance](docs/PERFORMANCE.md)
 - [Features](docs/plan/FEATURES.md) · [Decisions](docs/decisions/) · [Research](docs/research/)
