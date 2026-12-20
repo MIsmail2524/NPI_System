@@ -52,17 +52,16 @@ impl RateLimiter {
 /// connection's address. Anything earlier in the header is client-supplied
 /// and ignored.
 fn client_key(state: &AppState, req: &Request) -> String {
-    if state.trust_proxy {
-        if let Some(ip) = req
+    if state.trust_proxy
+        && let Some(ip) = req
             .headers()
             .get("x-forwarded-for")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.rsplit(',').next())
             .map(str::trim)
             .filter(|v| !v.is_empty())
-        {
-            return ip.to_owned();
-        }
+    {
+        return ip.to_owned();
     }
     req.extensions()
         .get::<ConnectInfo<SocketAddr>>()
