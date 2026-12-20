@@ -54,8 +54,12 @@ function App() {
   const go = useCallback((s: Screen) => {
     setScreen(s);
     setHelp(false);
-    // Move focus to the new screen so keyboard users land on its content.
-    requestAnimationFrame(() => mainRef.current?.focus());
+    // Keyboard users land on the new screen. A screen that focuses its own
+    // first box (the scan box on New sale) keeps that focus.
+    requestAnimationFrame(() => {
+      const main = mainRef.current;
+      if (main && !main.contains(document.activeElement)) main.focus();
+    });
   }, []);
 
   useEffect(() => {
