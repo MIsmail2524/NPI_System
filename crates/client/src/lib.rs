@@ -27,7 +27,7 @@ use uuid::Uuid;
 
 pub use api::{Api, Session};
 pub use error::{ClientError, ClientResult};
-pub use store::{CustomerRow, ProductRow, RejectedItem, StatementLine, Store, SupplierRow};
+pub use store::{CustomerRow, ProductRow, RejectedItem, SaleRow, StatementLine, Store, SupplierRow};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CustomerInput {
@@ -164,6 +164,11 @@ impl Client {
 
     pub fn statement(&self, customer: Uuid) -> ClientResult<Vec<StatementLine>> {
         self.store()?.statement(customer)
+    }
+
+    /// Bills for the sales list (newest first).
+    pub fn sales(&self, query: &str, unpaid_only: bool) -> ClientResult<Vec<SaleRow>> {
+        self.store()?.sales(query, unpaid_only, 300)
     }
 
     pub fn status(&self) -> ClientResult<Status> {
@@ -422,6 +427,15 @@ impl Client {
 
     pub fn search_products(&self, query: &str, limit: u32) -> ClientResult<Vec<ProductRow>> {
         self.store()?.search_products(query, limit.clamp(1, 200))
+    }
+
+    /// Search within an optional category (filters on product screens).
+    pub fn find_products(&self, query: &str, category: Option<&str>, limit: u32) -> ClientResult<Vec<ProductRow>> {
+        self.store()?.find_products(query, category, limit.clamp(1, 500))
+    }
+
+    pub fn product_categories(&self) -> ClientResult<Vec<String>> {
+        self.store()?.product_categories()
     }
 
     /// Exact barcode or item-code match, for scanners.
