@@ -23,3 +23,22 @@ export function splitPayment(net: number, bank: number, tendered: number | null)
   const cashKept = Math.min(given, cashDue);
   return { cashKept, change: given - cashKept, onAccount: cashDue - cashKept };
 }
+
+/** `percent` text ("5", "2.5") as basis points, or null. At most 100%. */
+export function percentToBps(text: string): number | null {
+  const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(text.trim());
+  if (!m) return null;
+  const bps = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  return bps <= 10_000 ? bps : null;
+}
+
+/**
+ * `amount × bps / 10 000` in paisa, rounded half away from zero: the same
+ * single rounding rule as the server (docs/MONEY.md).
+ */
+export function percentOf(amount: number, bps: number): number {
+  const a = BigInt(Math.abs(amount)) * BigInt(bps);
+  const rounded = (a + 5_000n) / 10_000n;
+  const value = Number(rounded);
+  return amount < 0 ? -value : value;
+}
