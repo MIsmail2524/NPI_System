@@ -1,11 +1,17 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, Device, StaffMember } from "./api";
+import { Confirm, Field, FormDialog } from "./fields";
+import { friendly, useToast } from "./toast";
 
 export function Staff() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", phone: "", role: "cashier", password: "" });
+  const [resetFor, setResetFor] = useState<StaffMember | null>(null);
+  const [blocking, setBlocking] = useState<Device | null>(null);
+  const [disabling, setDisabling] = useState<StaffMember | null>(null);
+  const toast = useToast();
 
   const load = useCallback(() => {
     api.online<StaffMember[]>("GET", "/v1/staff").then(setStaff).catch((e) => setMessage(String(e)));
@@ -13,20 +19,22 @@ export function Staff() {
   }, []);
   useEffect(load, [load]);
 
-  async function act(fn: () => Promise<unknown>, done: string) {
+  async function act(fn: () => Promise<unknown>, done: string): Promise<boolean> {
     try {
       await fn();
-      setMessage(done);
+      toast("ok", done);
       load();
+      return true;
     } catch (err) {
-      setMessage(String(err));
+      toast("error", `Not done: ${friendly(err)}`);
+      return false;
     }
   }
 
   function add(e: FormEvent) {
     e.preventDefault();
-    void act(() => api.online("POST", "/v1/staff", form), `${form.name} can now sign in.`).then(() =>
-      setForm({ name: "", phone: "", role: "cashier", password: "" }),
+    void act(() => api.online("POST", "/v1/staff", form), `${form.name} can now sign in.`).then(
+      (ok) => ok && setForm({ name: "", phone: "", role: "cashier", password: "" }),
     );
   }
 
@@ -57,22 +65,16 @@ export function Staff() {
                     <>
                       <button
                         className="secondary"
-                        onClick={() => {
-                          const password = window.prompt(`New password for ${s.name} (at least 8 characters)`);
-                          if (password) {
-                            void act(() => api.online("POST", `/v1/staff/${s.id}/password`, { password }), "Password changed.");
-                          }
-                        }}
+                        onClick={() => setResetFor(s)}
                       >
                         Reset password
                       </button>
                       <button
                         className="secondary"
                         onClick={() =>
-                          void act(
-                            () => api.online("POST", `/v1/staff/${s.id}/active`, { active: !s.active }),
-                            s.active ? `${s.name} is signed out and disabled.` : `${s.name} is active again.`,
-                          )
+                          s.active
+                            ? setDisabling(s)
+                            : void act(() => api.online("POST", `/v1/staff/${s.id}/active`, { active: true }), `${s.name} is active again.`)
                         }
                       >
                         {s.active ? "Disable" : "Enable"}
@@ -140,11 +142,7 @@ export function Staff() {
                     {!d.revoked && (
                       <button
                         className="secondary"
-                        onClick={() => {
-                          if (window.confirm(`Block ${d.name}? Anyone using it is signed out immediately.`)) {
-                            void act(() => api.online("POST", `/v1/devices/${d.id}/revoke`), "Device blocked.");
-                          }
-                        }}
+                        onClick={() => setBlocking(d)}
                       >
                         Block (lost or stolen)
                       </button>
@@ -156,6 +154,74 @@ export function Staff() {
           </table>
         </div>
       )}
+      {resetFor && <PasswordDialog member={resetFor} onCancel={() => setResetFor(null)} onDone={(text) => { setResetFor(null); toast("ok", text); }} />}
+      {blocking && (
+        <Confirm
+          title={`Block ${blocking.name}?`}
+          confirmLabel="Yes, block it"
+          danger
+          onCancel={() => setBlocking(null)}
+          onConfirm={() => {
+            const d = blocking;
+            setBlocking(null);
+            void act(() => api.online("POST", `/v1/devices/${d.id}/revoke`), `${d.name} is blocked.`);
+          }}
+        >
+          <p>Anyone using it is signed out at once and it cannot sign in again. Use this for a lost or stolen phone or computer.</p>
+        </Confirm>
+      )}
+      {disabling && (
+        <Confirm
+          title={`Disable ${disabling.name}?`}
+          confirmLabel="Yes, disable"
+          danger
+          onCancel={() => setDisabling(null)}
+          onConfirm={() => {
+            const m = disabling;
+            setDisabling(null);
+            void act(() => api.online("POST", `/v1/staff/${m.id}/active`, { active: false }), `${m.name} is signed out and disabled.`);
+          }}
+        >
+          <p>They are signed out on every device. You can enable them again later; their past work stays.</p>
+        </Confirm>
+      )}
     </section>
+  );
+}
+
+function PasswordDialog({ member, onDone, onCancel }: { member: StaffMember; onDone: (text: string) => void; onCancel: () => void }) {
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const short = password.length > 0 && password.length < 8;
+  const mismatch = again.length > 0 && again !== password;
+  return (
+    <FormDialog
+      title={`New password for ${member.name}`}
+      submitLabel="Set password"
+      busy={busy}
+      error={error}
+      onCancel={onCancel}
+      onSubmit={() => {
+        if (password.length < 8) return setError("Use at least 8 characters.");
+        if (again !== password) return setError("The two passwords are not the same.");
+        setBusy(true);
+        api
+          .online("POST", `/v1/staff/${member.id}/password`, { password })
+          .then(() => onDone(`Password changed. ${member.name} is signed out everywhere and signs in with the new one.`))
+          .catch((e) => {
+            setError(friendly(e));
+            setBusy(false);
+          });
+      }}
+    >
+      <Field label="New password" hint="At least 8 characters. A short sentence is easy to remember." error={short ? "Too short" : null}>
+        {(p) => <input {...p} type="password" autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+      </Field>
+      <Field label="Type it again" error={mismatch ? "Not the same as above" : null}>
+        {(p) => <input {...p} type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />}
+      </Field>
+    </FormDialog>
   );
 }

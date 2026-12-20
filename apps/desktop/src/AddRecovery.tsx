@@ -1,7 +1,10 @@
 import { FormEvent, useRef, useState } from "react";
 import { api, Customer } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
-import { formatPaisa, parseRupees, rupeeText } from "./money";
+import { checkPayment } from "./billMath";
+import { Field, MoneyInput } from "./fields";
+import { formatPaisa, rupeeText } from "./money";
+import { friendly, useToast } from "./toast";
 
 type Entry = { name: string; amount: number; method: "cash" | "bank"; balance: number };
 
@@ -11,6 +14,8 @@ export function AddRecovery({ onChanged }: { onChanged: () => void }) {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<"cash" | "bank">("cash");
   const [error, setError] = useState<string | null>(null);
+  const [tried, setTried] = useState(false);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -23,41 +28,47 @@ export function AddRecovery({ onChanged }: { onChanged: () => void }) {
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    setTried(true);
     if (!customer) return setError("Choose the customer first.");
-    const paisa = parseRupees(amount);
-    if (paisa === null || paisa <= 0) return setError("Enter an amount like 1500 or 1500.50.");
+    const check = checkPayment(amount, customer.balance);
+    if (check.paisa === null) return amountRef.current?.focus();
+    const paisa = check.paisa;
     setBusy(true);
     try {
       await api.recordPaymentBy(customer.id, paisa, method);
       setEntries((list) => [{ name: customer.name, amount: paisa, method, balance: customer.balance - paisa }, ...list]);
+      toast("ok", `Saved ${formatPaisa(paisa)} from ${customer.name}. New balance ${formatPaisa(customer.balance - paisa)}.`);
       setCustomer(null);
       setAmount("");
       setError(null);
+      setTried(false);
       onChanged();
     } catch (err) {
-      setError(String(err));
+      setError(`Not saved: ${friendly(err)}`);
     } finally {
       setBusy(false);
     }
   }
 
   const total = entries.reduce((s, e) => s + e.amount, 0);
+  const check = customer ? checkPayment(amount, customer.balance) : null;
 
   return (
     <div className="recovery-entry">
       <form className="card" onSubmit={save} aria-label="Add recovery">
         <CustomerPicker label="Customer" value={customer} onChange={choose} autoFocus />
-        <label>
-          Amount paid (Rs)
-          <input
-            ref={amountRef}
-            className="num big-input"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            disabled={!customer}
-          />
-        </label>
+        <Field
+          label="Amount paid"
+          hint={customer ? undefined : "Choose the customer first"}
+          error={tried && customer ? (check?.problem ?? null) : null}
+        >
+          {(p) => <MoneyInput {...p} big inputRef={amountRef} value={amount} onChange={setAmount} disabled={!customer} />}
+        </Field>
+        {check?.warning && check.paisa !== null && (
+          <p className="warn-note" role="status">
+            ⚠ {check.warning}
+          </p>
+        )}
         {customer && customer.balance > 0 && (
           <button type="button" className="link" onClick={() => setAmount(rupeeText(customer.balance))}>
             Full balance {formatPaisa(customer.balance)}

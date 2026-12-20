@@ -53,8 +53,58 @@ void main() {
     await tester.tap(find.text('Full Rs 9,000.00'));
     await tester.tap(find.text('Bank / JazzCash'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Save Rs 9,000.00 bank'));
     await tester.pumpAndSettle();
     expect(result, (900000, true));
+  });
+
+  // Older users: double text size and dark colours must not overflow.
+  Widget big(Widget child) => MaterialApp(
+    themeMode: ThemeMode.dark,
+    darkTheme: ThemeData(brightness: Brightness.dark),
+    builder: (context, c) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: const TextScaler.linear(2)),
+      child: c!,
+    ),
+    home: child,
+  );
+
+  testWidgets('collect sheet works at double text size', (tester) async {
+    tester.view.physicalSize = const Size(720, 1520);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      big(
+        const Scaffold(
+          body: SingleChildScrollView(child: CollectSheet(balance: 500000)),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), '6000');
+    await tester.pump();
+    expect(find.textContaining('More than they owe'), findsOneWidget);
+    expect(find.text('Save Rs 6,000.00 cash'), findsOneWidget);
+  });
+
+  testWidgets('login fits at double text size', (tester) async {
+    tester.view.physicalSize = const Size(720, 1520);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    sqfliteFfiInit();
+    final store = await tester.runAsync(
+      () => Store.open(
+        databaseFactoryFfi,
+        inMemoryDatabasePath,
+        singleInstance: false,
+      ),
+    );
+    final recovery = Recovery(
+      store!,
+      Api('http://localhost', MemoryTokenStore()),
+    );
+    await tester.pumpWidget(big(LoginScreen(recovery: recovery)));
+    await tester.pump();
+    expect(find.text('Sign in'), findsOneWidget);
   });
 }

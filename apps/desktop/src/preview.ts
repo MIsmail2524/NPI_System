@@ -84,6 +84,10 @@ const reports: Record<string, unknown> = {
 export async function previewInvoke(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 60));
   const role = new URLSearchParams(location.search).get("role") ?? "owner";
+  // ?fail=1 makes every save fail like a lost connection, to test recovery.
+  if (new URLSearchParams(location.search).get("fail") === "1" && /^(create_|record_|save_|move_|adjust_)/.test(cmd)) {
+    throw new Error("error sending request for url (http://127.0.0.1:8080/v1/sync/push): connection refused");
+  }
   switch (cmd) {
     case "login":
       return { user_name: role === "cashier" ? "Ali" : role === "agent" ? "Bilal" : "Demo Owner", role, bill_prefix: "D01" };

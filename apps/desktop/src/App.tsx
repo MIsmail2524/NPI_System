@@ -4,6 +4,7 @@ import { api, inTauri, Rejected, Session, Status } from "./api";
 import { AddRecovery } from "./AddRecovery";
 import { BillForm } from "./BillForm";
 import { Customers } from "./Customers";
+import { DisplayMenu, useClosingMenu } from "./DisplayMenu";
 import { Home } from "./Home";
 import { Icon } from "./Icon";
 import { Insights } from "./Insights";
@@ -34,6 +35,7 @@ function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [help, setHelp] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  const userMenu = useClosingMenu();
 
   const refresh = useCallback(() => {
     setRefreshKey((k) => k + 1);
@@ -55,6 +57,7 @@ function App() {
   const go = useCallback((s: Screen) => {
     setScreen(s);
     setHelp(false);
+    document.querySelectorAll("details.user-menu[open]").forEach((d) => d.removeAttribute("open"));
     window.scrollTo(0, 0);
     // Keyboard users land on the new screen. A screen that focuses its own
     // first box (the scan box on New sale) keeps that focus.
@@ -143,7 +146,8 @@ function App() {
               <span className="dot" aria-hidden="true" />
               <span role="status">{syncText}</span>
             </button>
-            <details className="user-menu">
+            <DisplayMenu />
+            <details className="user-menu" ref={userMenu}>
               <summary>
                 {session.user_name} <small>{session.role}</small>
               </summary>

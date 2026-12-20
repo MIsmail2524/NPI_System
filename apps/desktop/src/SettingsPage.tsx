@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, Settings } from "./api";
+import { DisplayControls } from "./DisplayMenu";
 import { parsePercent } from "./money";
 
 export function SettingsPage() {
@@ -49,6 +50,10 @@ export function SettingsPage() {
 
   return (
     <form className="card wide settings" onSubmit={save}>
+      <fieldset>
+        <legend>Display (this computer)</legend>
+        <DisplayControls />
+      </fieldset>
       <fieldset>
         <legend>This computer</legend>
         <label>

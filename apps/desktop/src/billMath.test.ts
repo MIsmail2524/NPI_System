@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { percentOf, percentToBps, splitPayment } from "./billMath";
+import { checkPayment, discountOff, percentOf, percentToBps, splitPayment } from "./billMath";
 
 describe("splitPayment", () => {
   it("empty cash box means the rest is paid in cash", () => {
@@ -38,5 +38,37 @@ describe("percent discounts", () => {
   });
   it("handles large bills exactly", () => {
     expect(percentOf(900_000_000_000, 1)).toBe(90_000_000);
+  });
+});
+
+describe("discountOff", () => {
+  it("is zero when empty", () => {
+    expect(discountOff(10_000, "", "rs")).toEqual({ off: 0 });
+    expect(discountOff(10_000, " ", "percent")).toEqual({ off: 0 });
+  });
+  it("takes rupees or percent", () => {
+    expect(discountOff(120_000, "50", "rs")).toEqual({ off: 5_000 });
+    expect(discountOff(120_000, "10", "percent")).toEqual({ off: 12_000 });
+    expect(discountOff(120_000, "2.5", "percent")).toEqual({ off: 3_000 });
+  });
+  it("explains what is wrong", () => {
+    expect(discountOff(10_000, "200", "rs")).toEqual({ problem: "Discount is more than the amount" });
+    expect(discountOff(10_000, "150", "percent")).toHaveProperty("problem");
+    expect(discountOff(10_000, "5.555", "rs")).toHaveProperty("problem");
+  });
+});
+
+describe("checkPayment", () => {
+  it("blocks empty, zero and badly typed amounts", () => {
+    expect(checkPayment("", 1000).problem).toBeTruthy();
+    expect(checkPayment("0", 1000).problem).toBeTruthy();
+    expect(checkPayment("12.345", 1000).problem).toBeTruthy();
+  });
+  it("accepts a normal payment", () => {
+    expect(checkPayment("10", 100_000)).toEqual({ paisa: 1_000 });
+  });
+  it("warns about paying more than owed", () => {
+    expect(checkPayment("2000", 100_000).warning).toMatch(/advance/);
+    expect(checkPayment("50", 0).warning).toMatch(/advance/);
   });
 });
