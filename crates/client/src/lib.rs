@@ -27,7 +27,9 @@ use uuid::Uuid;
 
 pub use api::{Api, Session};
 pub use error::{ClientError, ClientResult};
-pub use store::{CustomerRow, ProductRow, RejectedItem, SaleRow, StatementLine, Store, SupplierRow};
+pub use store::{
+    CustomerRow, ProductRow, RejectedItem, SaleRow, StatementLine, Store, SupplierRow,
+};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CustomerInput {
@@ -430,8 +432,14 @@ impl Client {
     }
 
     /// Search within an optional category (filters on product screens).
-    pub fn find_products(&self, query: &str, category: Option<&str>, limit: u32) -> ClientResult<Vec<ProductRow>> {
-        self.store()?.find_products(query, category, limit.clamp(1, 500))
+    pub fn find_products(
+        &self,
+        query: &str,
+        category: Option<&str>,
+        limit: u32,
+    ) -> ClientResult<Vec<ProductRow>> {
+        self.store()?
+            .find_products(query, category, limit.clamp(1, 500))
     }
 
     pub fn product_categories(&self) -> ClientResult<Vec<String>> {

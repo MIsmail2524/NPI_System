@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use retailos_client::{
     BillInput, Client, ClientError, CustomerInput, CustomerRow, InstallmentInput, PaymentMethod,
-    ProductData, ProductRow, PurchaseData, RejectedItem, SaleRow, StatementLine, Status, StockMoveData,
-    SupplierData, SupplierRow, SyncReport,
+    ProductData, ProductRow, PurchaseData, RejectedItem, SaleRow, StatementLine, Status,
+    StockMoveData, SupplierData, SupplierRow, SyncReport,
 };
 use retailos_core::Paisa;
 use retailos_core::money::Bps;
@@ -418,7 +418,11 @@ fn save_product(client: State<'_, Shared>, product: ProductData) -> Result<Uuid,
 }
 
 #[tauri::command]
-fn sales(client: State<'_, Shared>, query: String, unpaid_only: bool) -> Result<Vec<SaleRow>, String> {
+fn sales(
+    client: State<'_, Shared>,
+    query: String,
+    unpaid_only: bool,
+) -> Result<Vec<SaleRow>, String> {
     client.sales(&query, unpaid_only).map_err(msg)
 }
 

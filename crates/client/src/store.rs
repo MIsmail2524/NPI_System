@@ -480,7 +480,12 @@ impl Store {
     }
 
     /// Search by name, code or category words, optionally within one category.
-    pub fn find_products(&self, query: &str, category: Option<&str>, limit: u32) -> ClientResult<Vec<ProductRow>> {
+    pub fn find_products(
+        &self,
+        query: &str,
+        category: Option<&str>,
+        limit: u32,
+    ) -> ClientResult<Vec<ProductRow>> {
         let terms: Vec<String> = query
             .split_whitespace()
             .map(|t| {
@@ -506,8 +511,11 @@ impl Store {
                   ORDER BY rank LIMIT ?2",
                 Self::PRODUCT_COLUMNS
             ))?;
-            stmt.query_map(params![terms.join(" "), limit, category], Self::product_from_row)?
-                .collect::<Result<Vec<_>, _>>()?
+            stmt.query_map(
+                params![terms.join(" "), limit, category],
+                Self::product_from_row,
+            )?
+            .collect::<Result<Vec<_>, _>>()?
         };
         Self::finish_products(rows)
     }
@@ -781,8 +789,13 @@ impl Store {
             };
             let matches = needle.is_empty()
                 || bill.number.to_lowercase().contains(&needle)
-                || customer_name.as_deref().is_some_and(|n| n.to_lowercase().contains(&needle))
-                || bill.walk_in_name.as_deref().is_some_and(|n| n.to_lowercase().contains(&needle));
+                || customer_name
+                    .as_deref()
+                    .is_some_and(|n| n.to_lowercase().contains(&needle))
+                || bill
+                    .walk_in_name
+                    .as_deref()
+                    .is_some_and(|n| n.to_lowercase().contains(&needle));
             if !matches {
                 continue;
             }
@@ -793,7 +806,11 @@ impl Store {
                         let entries = self.account_entries(customer)?;
                         accounts.insert(customer, allocate_oldest_first(&entries));
                     }
-                    accounts.get(&customer).and_then(|m| m.get(&id)).copied().unwrap_or(0)
+                    accounts
+                        .get(&customer)
+                        .and_then(|m| m.get(&id))
+                        .copied()
+                        .unwrap_or(0)
                 }
                 _ => 0,
             };
@@ -801,7 +818,9 @@ impl Store {
                 continue;
             }
             let gross = bill.gross()?.get();
-            let total = gross.checked_sub(bill.discount).ok_or(ClientError::Corrupt("bill amounts".into()))?;
+            let total = gross
+                .checked_sub(bill.discount)
+                .ok_or(ClientError::Corrupt("bill amounts".into()))?;
             out.push(SaleRow {
                 id,
                 number: bill.number.clone(),
@@ -834,7 +853,9 @@ impl Store {
                 Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter().map(|(id, delta)| Ok((parse_uuid(&id)?, delta))).collect()
+        rows.into_iter()
+            .map(|(id, delta)| Ok((parse_uuid(&id)?, delta)))
+            .collect()
     }
 
     // -------------------------------------------------------------- outbox
@@ -1055,7 +1076,8 @@ mod tests {
 
     #[test]
     fn payments_close_the_oldest_bills_first() {
-        let left = allocate_oldest_first(&[(id(1), 1_000), (id(2), 500), (id(3), -1_200), (id(4), 300)]);
+        let left =
+            allocate_oldest_first(&[(id(1), 1_000), (id(2), 500), (id(3), -1_200), (id(4), 300)]);
         assert_eq!(left[&id(1)], 0);
         assert_eq!(left[&id(2)], 300);
         assert_eq!(left[&id(4)], 300);
