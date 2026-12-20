@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'src/theme.dart';
 import 'src/api.dart';
 import 'src/screens.dart';
 import 'src/secure_tokens.dart';
@@ -27,11 +28,8 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: title,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF1F6F5C)),
-      darkTheme: ThemeData(
-        colorSchemeSeed: const Color(0xFF1F6F5C),
-        brightness: Brightness.dark,
-      ),
+      theme: brandTheme(Brightness.light),
+      darkTheme: brandTheme(Brightness.dark),
       home: signedIn ? HomeScreen(api: api) : SignInScreen(api: api),
     );
   }
