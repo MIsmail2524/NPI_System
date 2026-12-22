@@ -22,6 +22,9 @@ pub struct Settings {
     pub reminder_hour: i32,
     /// Shop and godown names offered on stock in / out.
     pub stock_locations: Vec<String>,
+    /// Remind the shop on WhatsApp about orders not confirmed after this
+    /// many hours (0 = never).
+    pub order_reminder_hours: i32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -37,6 +40,8 @@ pub struct SettingsUpdate {
     pub reminder_hour: Option<i32>,
     #[serde(default)]
     pub stock_locations: Option<Vec<String>>,
+    #[serde(default)]
+    pub order_reminder_hours: Option<i32>,
 }
 
 /// `GET /v1/settings`
@@ -51,7 +56,8 @@ pub async fn get(State(state): State<AppState>, auth: AuthUser) -> ApiResult<Jso
                 coalesce(s.receipt_width, 48) AS receipt_width,
                 coalesce(s.payment_reminders, false) AS payment_reminders,
                 coalesce(s.reminder_hour, 10) AS reminder_hour,
-                coalesce(s.stock_locations, '{}') AS stock_locations
+                coalesce(s.stock_locations, '{}') AS stock_locations,
+                coalesce(s.order_reminder_hours, 2) AS order_reminder_hours
            FROM tenants t LEFT JOIN tenant_settings s ON s.tenant_id = t.id
           WHERE t.id = $1",
     )
@@ -74,6 +80,9 @@ pub async fn put(
         || update.receipt_header.chars().count() > 500
         || update.receipt_footer.chars().count() > 500
         || update.reminder_hour.is_some_and(|h| !(0..=23).contains(&h))
+        || update
+            .order_reminder_hours
+            .is_some_and(|h| !(0..=72).contains(&h))
         || update.stock_locations.as_ref().is_some_and(|l| {
             l.len() > 20
                 || l.iter()
@@ -85,8 +94,10 @@ pub async fn put(
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
     sqlx::query(
         "INSERT INTO tenant_settings (tenant_id, cashier_discount_bps, receipt_header, receipt_footer,
-                                      receipt_width, payment_reminders, reminder_hour, stock_locations)
-         VALUES ($1, $2, $3, $4, $5, coalesce($6, false), coalesce($7, 10), coalesce($8, '{}'))
+                                      receipt_width, payment_reminders, reminder_hour, stock_locations,
+                                      order_reminder_hours)
+         VALUES ($1, $2, $3, $4, $5, coalesce($6, false), coalesce($7, 10), coalesce($8, '{}'),
+                 coalesce($9, 2))
          ON CONFLICT (tenant_id) DO UPDATE SET
              cashier_discount_bps = EXCLUDED.cashier_discount_bps,
              receipt_header = EXCLUDED.receipt_header,
@@ -95,6 +106,7 @@ pub async fn put(
              payment_reminders = coalesce($6, tenant_settings.payment_reminders),
              reminder_hour = coalesce($7, tenant_settings.reminder_hour),
              stock_locations = coalesce($8, tenant_settings.stock_locations),
+             order_reminder_hours = coalesce($9, tenant_settings.order_reminder_hours),
              updated_at = now()",
     )
     .bind(auth.tenant_id)
@@ -110,6 +122,7 @@ pub async fn put(
             .as_ref()
             .map(|l| l.iter().map(|n| n.trim().to_owned()).collect::<Vec<_>>()),
     )
+    .bind(update.order_reminder_hours)
     .execute(&mut *tx)
     .await?;
     audit(

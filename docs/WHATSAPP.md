@@ -24,7 +24,13 @@ Per shop, in the app: owner sets the **phone number ID** (`PUT /v1/settings/what
 | Template | Sent when | To | Body parameters |
 |---|---|---|---|
 | `order_placed` | An order is placed (agent, staff or customer) | Recipients for `order_placed` | {{1}} order number, {{2}} customer name, {{3}} items, {{4}} placed by ("Ali (agent)" or "customer app") |
-| `order_ready` | Staff mark an order fulfilled | The customer's phone | {{1}} customer name, {{2}} order number |
+| `order_received` | Any order is placed (agent, counter, customer app, website) | The customer's phone | {{1}} customer name, {{2}} order number, {{3}} items |
+| `order_confirmed` | Staff confirm the order | The customer's phone | {{1}} customer name, {{2}} order number |
+| `order_dispatched` | Staff send the order out | The customer's phone | {{1}} customer name, {{2}} order number, {{3}} vehicle and driver (or "-") |
+| `order_delivered` | Staff mark it delivered | The customer's phone | {{1}} customer name, {{2}} order number |
+| `order_cancelled` | Staff cancel it | The customer's phone | {{1}} customer name, {{2}} order number, {{3}} reason (or "-") |
+| `order_ready` | Staff mark an order ready for pickup | The customer's phone | {{1}} customer name, {{2}} order number |
+| `order_pending` | An order is still not confirmed after the shop's `order_reminder_hours` (default 2; once per order) | Recipients for `order_pending` | {{1}} order number, {{2}} customer name, {{3}} hours waiting |
 | `payment_receipt` | A payment or installment payment is recorded | The customer's phone | {{1}} customer name, {{2}} amount received, {{3}} balance after payment |
 | `payment_collected` | Same payment | Recipients for `payment_received` | {{1}} customer name, {{2}} amount, {{3}} balance after, {{4}} collected by, {{5}} `cash` or `bank` |
 | `day_closed` | Day close is recorded | Recipients for `day_closed` | {{1}} business date, {{2}} counted cash, {{3}} difference, {{4}} closed by |
@@ -36,7 +42,13 @@ Per shop, in the app: owner sets the **phone number ID** (`PUT /v1/settings/what
 Suggested texts:
 - `order_placed`: "New order #{{1}} from {{2}}: {{3}} (via {{4}})."
 - `payment_receipt`: "Dear {{1}}, we received {{2}}. Your balance is now {{3}}. Thank you."
-- `order_ready`: "Dear {{1}}, your order #{{2}} is ready."
+- `order_received`: "Dear {{1}}, we received your order #{{2}}: {{3}}. We will confirm it soon."
+- `order_confirmed`: "Dear {{1}}, your order #{{2}} is confirmed and being packed."
+- `order_dispatched`: "Dear {{1}}, your order #{{2}} is on the way ({{3}})."
+- `order_delivered`: "Dear {{1}}, your order #{{2}} has been delivered. Thank you!"
+- `order_cancelled`: "Dear {{1}}, your order #{{2}} was cancelled ({{3}}). Please call us if this is a mistake."
+- `order_ready`: "Dear {{1}}, your order #{{2}} is ready for pickup."
+- `order_pending`: "Order #{{1}} from {{2}} has waited {{3}} hours without confirmation."
 - `payment_collected`: "{{4}} collected {{2}} ({{5}}) from {{1}}. Balance now {{3}}."
 - `day_closed`: "Day {{1}} closed by {{4}}. Cash counted {{2}}, difference {{3}}."
 - `low_stock`: "Low stock: {{1}} has {{2}} left (reorder at {{3}})."

@@ -3,6 +3,13 @@
 All notable changes are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Added
+- Connected customers and the shop website (`docs/plan/phase-11-connected-customers.md`): customer API for bills (items, still owed), payments and the product list; customer app with Account, Bills, Payments, Orders and Shop tabs; website integration keys (Settings → Website), website orders (`/v1/integration/*`) and status; the NPI website sends its orders, follows order steps and stock, and shows customers their shop account after a WhatsApp code.
+- Order automation for a retail and wholesale hardware shop: order steps confirmed → on the way (vehicle and driver) → delivered, ready for pickup, cancelled with reason, each messaged to the customer on WhatsApp; "order received" message for every order; reminder to the shop about orders not confirmed in time; wholesale price tier per customer.
+
+### Security
+- Round 3 attack tests for website keys, website orders and customer views (`crates/server/tests/connected.rs`, `docs/research/07-security-review.md`).
+
 ### Fixed
 - Migration 13 now drops the old bill payment checks by their definition; Postgres had named them `bills_check2`/`bills_check3`, so dropping `bills_check` by name would have removed the discount check instead.
 

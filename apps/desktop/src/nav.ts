@@ -40,7 +40,7 @@ export const GROUPS: NavGroup[] = [
     items: [
       { id: "sale", label: "New sale", hint: "Cash, card or udhaar bill", key: "F2", roles: COUNTER },
       { id: "sales", label: "Sales list", hint: "All bills; add payments to unpaid ones", key: "F9", roles: COUNTER },
-      { id: "orders", label: "Orders", hint: "Orders from agents and customers", roles: COUNTER },
+      { id: "orders", label: "Orders", hint: "Orders from agents, customers and the website", roles: COUNTER },
     ],
   },
   {

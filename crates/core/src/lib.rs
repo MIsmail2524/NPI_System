@@ -3,6 +3,7 @@
 //! This crate performs no I/O so the exact same rules run on the server and in
 //! the desktop app.
 
+pub mod allocation;
 pub mod error;
 pub mod ledger;
 pub mod money;

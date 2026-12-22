@@ -178,7 +178,8 @@ async fn full_flow_as_a_non_superuser_owner(admin_pool: PgPool) {
         .await
         .unwrap();
     let sent = run_once(&db, &AcceptAll, 50).await.unwrap();
-    assert_eq!(sent.sent, 2, "{sent:?}"); // two payment receipts to the customer
+    // Two payment receipts and the order confirmation, all to the customer.
+    assert_eq!(sent.sent, 3, "{sent:?}");
 
     // Customer app sign-in.
     let (status, _) = call(

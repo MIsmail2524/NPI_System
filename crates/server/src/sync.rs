@@ -103,9 +103,17 @@ async fn record_stock(
 }
 
 /// Name of the person acting (staff name, or "customer" for the customer app).
+fn channel_label(role: Role) -> &'static str {
+    if role == Role::Website {
+        "website"
+    } else {
+        "customer app"
+    }
+}
+
 async fn actor_name(conn: &mut PgConnection, auth: &AuthUser) -> sqlx::Result<String> {
-    if auth.role == Role::Customer {
-        return Ok("customer app".into());
+    if matches!(auth.role, Role::Customer | Role::Website) {
+        return Ok(channel_label(auth.role).into());
     }
     let name: Option<String> = sqlx::query_scalar("SELECT name FROM users WHERE id = $1")
         .bind(auth.user_id)
@@ -291,9 +299,30 @@ async fn apply(
     if auth.role == Role::Customer && !matches!(item.mutation, Mutation::Order(_)) {
         return Err(reject("not allowed from the customer app"));
     }
+    // The shop website may add customers and place orders, nothing else.
+    if auth.role == Role::Website
+        && !matches!(
+            item.mutation,
+            Mutation::Order(_) | Mutation::CustomerUpsert(_)
+        )
+    {
+        return Err(reject("not allowed from the website"));
+    }
     match &item.mutation {
         Mutation::CustomerUpsert(c) => {
-            require(auth, STAFF)?;
+            if auth.role == Role::Website {
+                // New customers only: the website never edits existing ones.
+                let exists: bool =
+                    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM customers WHERE id = $1)")
+                        .bind(c.id)
+                        .fetch_one(&mut *conn)
+                        .await?;
+                if exists {
+                    return Err(reject("the website may only add new customers"));
+                }
+            } else {
+                require(auth, STAFF)?;
+            }
             sqlx::query(
                 "INSERT INTO customers (id, tenant_id, name, phone, cnic, address, area, assigned_agent_id,
                                         code, phone2, city, allow_credit, recovery_frequency,
@@ -1033,6 +1062,7 @@ async fn place_order(
     let channel = match auth.role {
         Role::Agent => "agent",
         Role::Customer => "customer",
+        Role::Website => "website",
         _ => "staff",
     };
     sqlx::query(
@@ -1043,7 +1073,13 @@ async fn place_order(
     .bind(auth.tenant_id)
     .bind(number)
     .bind(o.customer_id)
-    .bind((auth.role != Role::Customer).then_some(auth.user_id))
+    .bind(
+        matches!(
+            auth.role,
+            Role::Owner | Role::Manager | Role::Cashier | Role::Agent
+        )
+        .then_some(auth.user_id),
+    )
     .bind(channel)
     .bind(o.note.as_deref().map(str::trim))
     .execute(&mut *conn)
@@ -1063,24 +1099,40 @@ async fn place_order(
         .execute(&mut *conn)
         .await?;
     }
-    let name: String = sqlx::query_scalar("SELECT name FROM customers WHERE id = $1")
-        .bind(o.customer_id)
-        .fetch_one(&mut *conn)
-        .await?;
-    // "Ali (agent)" or "customer app": the shop sees who took the order.
+    let (name, phone): (String, Option<String>) =
+        sqlx::query_as("SELECT name, phone FROM customers WHERE id = $1")
+            .bind(o.customer_id)
+            .fetch_one(&mut *conn)
+            .await?;
+    // "Ali (agent)", "customer app" or "website": the shop sees who took
+    // the order.
     let placed_by = match auth.role {
-        Role::Customer => "customer app".to_owned(),
+        Role::Customer | Role::Website => channel_label(auth.role).to_owned(),
         _ => format!("{} ({channel})", actor_name(conn, auth).await?),
     };
+    let items = o.summary(900);
     crate::notify::enqueue_for_event(
         conn,
         auth.tenant_id,
         o.order_id,
         "order_placed",
         "order_placed",
-        &[number.to_string(), name, o.summary(900), placed_by],
+        &[number.to_string(), name.clone(), items.clone(), placed_by],
     )
     .await?;
+    // The customer gets a confirmation with the order number to quote.
+    if let Some(phone) = phone {
+        crate::notify::enqueue(
+            conn,
+            auth.tenant_id,
+            o.order_id,
+            "order_received",
+            &phone,
+            "order_received",
+            &[name, number.to_string(), items],
+        )
+        .await?;
+    }
     Ok(number)
 }
 
@@ -1383,7 +1435,7 @@ pub async fn pull(
 ) -> ApiResult<Json<PullResponse>> {
     // The customer app has its own endpoints; customers never see the
     // shop's change log.
-    if auth.role == Role::Customer {
+    if matches!(auth.role, Role::Customer | Role::Website) {
         return Err(ApiError::Forbidden);
     }
     if q.since < 0 {

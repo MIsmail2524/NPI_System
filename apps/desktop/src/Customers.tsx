@@ -366,7 +366,8 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
   );
 }
 
-/** Collection schedule and marketing consent (owner/manager, online). */
+/** Collection schedule, retail / wholesale prices and marketing consent
+ *  (owner/manager, online). */
 function RecoverySchedule({ id }: { id: string }) {
   const [plan, setPlan] = useState<RecoveryPlan | null>(null);
   const [amount, setAmount] = useState("");
@@ -395,7 +396,7 @@ function RecoverySchedule({ id }: { id: string }) {
         anchor: plan.frequency ? (plan.anchor ?? new Date().toISOString().slice(0, 10)) : null,
       });
       setPlan(saved);
-      setMessage("Schedule saved.");
+      setMessage("Saved.");
     } catch (err) {
       setMessage(String(err));
     }
@@ -430,6 +431,13 @@ function RecoverySchedule({ id }: { id: string }) {
           </label>
         </>
       )}
+      <label>
+        Prices
+        <select value={plan.price_tier ?? "retail"} onChange={(e) => setPlan({ ...plan, price_tier: e.target.value as "retail" | "wholesale" })}>
+          <option value="retail">Retail</option>
+          <option value="wholesale">Wholesale (trade customer)</option>
+        </select>
+      </label>
       <label className="check">
         <input
           type="checkbox"
@@ -439,7 +447,7 @@ function RecoverySchedule({ id }: { id: string }) {
         Marketing messages
       </label>
       <button type="submit" className="secondary">
-        Save schedule
+        Save
       </button>
       {message && <span role="status">{message}</span>}
     </form>

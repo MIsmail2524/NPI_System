@@ -60,14 +60,25 @@ class Entry {
 }
 
 class Statement {
-  Statement(this.name, this.shopName, this.balance, this.entries, this.plans);
+  Statement(
+    this.name,
+    this.shopName,
+    this.balance,
+    this.entries,
+    this.plans, {
+    this.wholesale = false,
+  });
   final String name;
   final String shopName;
   final int balance;
   final List<Entry> entries;
   final List<Plan> plans;
 
+  /// Trade customer: prices shown are wholesale prices.
+  final bool wholesale;
+
   factory Statement.fromJson(Map<String, Object?> j) => Statement(
+    wholesale: j['wholesale'] as bool? ?? false,
     j['name'] as String,
     j['shop_name'] as String,
     j['balance'] as int,
@@ -99,23 +110,153 @@ class Statement {
 }
 
 class OrderItem {
-  OrderItem(this.description, this.quantity, this.unit);
+  OrderItem(this.description, this.quantity, this.unit, {this.productId});
   final String description;
   final int quantity;
   final String unit;
+
+  /// Set when ordered from the shop's product list.
+  final String? productId;
   Map<String, Object?> toJson() => {
-    'product_id': null,
+    'product_id': productId,
     'description': description,
     'quantity': quantity,
     'unit': unit,
   };
 }
 
+class OrderLineView {
+  OrderLineView(this.description, this.quantity, this.unit);
+  final String description;
+  final int quantity;
+  final String unit;
+}
+
 class MyOrder {
-  MyOrder(this.number, this.status, this.createdAt);
+  MyOrder(
+    this.number,
+    this.status,
+    this.createdAt, {
+    this.statusNote,
+    this.channel = 'customer',
+    this.lines = const [],
+  });
   final int number;
+
+  /// open, confirmed, dispatched, delivered, fulfilled or cancelled.
   final String status;
   final String createdAt;
+
+  /// Vehicle and driver when on the way, the reason when cancelled.
+  final String? statusNote;
+  final String channel;
+  final List<OrderLineView> lines;
+
+  factory MyOrder.fromJson(Map<String, Object?> o) => MyOrder(
+    o['number'] as int,
+    o['status'] as String,
+    o['created_at'] as String,
+    statusNote: o['status_note'] as String?,
+    channel: o['channel'] as String? ?? 'customer',
+    lines: [
+      for (final l in (o['lines'] as List?) ?? const [])
+        OrderLineView(
+          (l as Map)['description'] as String,
+          l['quantity'] as int,
+          l['unit'] as String,
+        ),
+    ],
+  );
+}
+
+class BillLine {
+  BillLine(
+    this.description,
+    this.quantity,
+    this.unit,
+    this.unitPrice,
+    this.amount,
+  );
+  final String description;
+  final int quantity;
+  final String unit;
+  final int unitPrice;
+  final int amount;
+}
+
+class Bill {
+  Bill({
+    required this.number,
+    required this.date,
+    required this.total,
+    required this.discount,
+    required this.paidAtSale,
+    required this.onAccount,
+    required this.remaining,
+    required this.lines,
+  });
+  final String number;
+  final String date;
+  final int total;
+  final int discount;
+  final int paidAtSale;
+  final int onAccount;
+
+  /// Of [onAccount], what later payments have not yet covered.
+  final int remaining;
+  final List<BillLine> lines;
+
+  factory Bill.fromJson(Map<String, Object?> b) => Bill(
+    number: b['number'] as String,
+    date: b['occurred_at'] as String,
+    total: b['total'] as int,
+    discount: b['discount'] as int,
+    paidAtSale: b['paid_at_sale'] as int,
+    onAccount: b['on_account'] as int,
+    remaining: b['remaining'] as int,
+    lines: [
+      for (final l in b['lines'] as List)
+        BillLine(
+          (l as Map)['description'] as String,
+          l['quantity'] as int,
+          l['unit'] as String,
+          l['unit_price'] as int,
+          l['amount'] as int,
+        ),
+    ],
+  );
+}
+
+class Payment {
+  Payment(this.date, this.amount, this.method, this.receivedBy, this.reversed);
+  final String date;
+  final int amount;
+
+  /// `cash` or `bank`.
+  final String method;
+  final String? receivedBy;
+
+  /// Cancelled by the shop afterwards.
+  final bool reversed;
+}
+
+class ShopProduct {
+  ShopProduct(
+    this.id,
+    this.code,
+    this.name,
+    this.category,
+    this.unit,
+    this.price,
+    this.inStock,
+  );
+  final String id;
+  final String? code;
+  final String name;
+  final String? category;
+  final String unit;
+  final int price;
+  final bool inStock;
 }
 
 class CustomerApi {
@@ -206,17 +347,46 @@ class CustomerApi {
     );
   }
 
-  Future<List<MyOrder>> orders() async {
-    final body = await _decode(
-      await _http.get(_u('/v1/customer/orders'), headers: await _auth()),
-    ) as List;
-    return [
-      for (final o in body)
-        MyOrder(
-          (o as Map)['number'] as int,
-          o['status'] as String,
-          o['created_at'] as String,
-        ),
-    ];
-  }
+  Future<List<Object?>> _list(String path) async =>
+      await _decode(await _http.get(_u(path), headers: await _auth())) as List;
+
+  Future<List<MyOrder>> orders() async => [
+    for (final o in await _list('/v1/customer/orders'))
+      MyOrder.fromJson((o as Map).cast<String, Object?>()),
+  ];
+
+  /// Newest first, with items and what is still owed on each.
+  Future<List<Bill>> bills({bool unpaidOnly = false}) async => [
+    for (final b in await _list(
+      '/v1/customer/bills${unpaidOnly ? '?unpaid=true' : ''}',
+    ))
+      Bill.fromJson((b as Map).cast<String, Object?>()),
+  ];
+
+  Future<List<Payment>> payments() async => [
+    for (final p in await _list('/v1/customer/payments'))
+      Payment(
+        (p as Map)['occurred_at'] as String,
+        p['amount'] as int,
+        p['method'] as String,
+        p['received_by'] as String?,
+        p['reversed'] as bool,
+      ),
+  ];
+
+  /// The shop's products at this customer's prices.
+  Future<List<ShopProduct>> products({String query = ''}) async => [
+    for (final p in await _list(
+      '/v1/customer/products?q=${Uri.encodeQueryComponent(query.trim())}',
+    ))
+      ShopProduct(
+        (p as Map)['id'] as String,
+        p['code'] as String?,
+        p['name'] as String,
+        p['category'] as String?,
+        p['unit'] as String,
+        p['price'] as int,
+        p['in_stock'] as bool,
+      ),
+  ];
 }

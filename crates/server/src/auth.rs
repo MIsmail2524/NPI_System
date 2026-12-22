@@ -34,6 +34,10 @@ pub enum Role {
     Agent,
     /// A shop's customer using the customer app (orders only).
     Customer,
+    /// The shop's own website, signed in with an integration key: adds
+    /// customers and places their orders. Never a staff account.
+    #[serde(skip_deserializing)]
+    Website,
 }
 
 impl Role {
@@ -55,6 +59,7 @@ impl Role {
             Role::Cashier => "cashier",
             Role::Agent => "agent",
             Role::Customer => "customer",
+            Role::Website => "website",
         }
     }
 }

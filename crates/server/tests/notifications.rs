@@ -154,18 +154,31 @@ async fn agent_order_reaches_the_shop_on_whatsapp(db: PgPool) {
     let (url, meta) = fake_meta().await;
     let sender = WhatsAppCloud::new(&url, "test-token").unwrap();
     let report = run_once(&db, &sender, 50).await.unwrap();
+    // One to the shop, one confirmation to the customer.
     assert_eq!(
         report,
         RunReport {
-            sent: 1,
+            sent: 2,
             retrying: 0,
             failed: 0
         }
     );
 
     let requests = meta.requests.lock().unwrap().clone();
-    assert_eq!(requests.len(), 1);
-    let (phone_number_id, auth, body) = &requests[0];
+    assert_eq!(requests.len(), 2);
+    let received = requests
+        .iter()
+        .find(|r| r.2["template"]["name"] == "order_received")
+        .unwrap();
+    assert_eq!(received.2["to"], "923007778889");
+    assert_eq!(
+        received.2["template"]["components"][0]["parameters"][1]["text"],
+        "1"
+    );
+    let (phone_number_id, auth, body) = requests
+        .iter()
+        .find(|r| r.2["template"]["name"] == "order_placed")
+        .unwrap();
     assert_eq!(phone_number_id, "1234567890");
     assert_eq!(auth, "Bearer test-token");
     assert_eq!(body["messaging_product"], "whatsapp");
@@ -264,8 +277,9 @@ async fn failures_retry_or_fail_and_can_be_resent(db: PgPool) {
     let (url, meta) = fake_meta().await;
     let sender = WhatsAppCloud::new(&url, "t").unwrap();
 
+    // Two messages: the shop's and the customer's confirmation.
     *meta.reply.lock().unwrap() = 503;
-    assert_eq!(run_once(&db, &sender, 50).await.unwrap().retrying, 1);
+    assert_eq!(run_once(&db, &sender, 50).await.unwrap().retrying, 2);
     // Not due again yet.
     assert_eq!(
         run_once(&db, &sender, 50).await.unwrap(),
@@ -277,7 +291,7 @@ async fn failures_retry_or_fail_and_can_be_resent(db: PgPool) {
         .await
         .unwrap();
     *meta.reply.lock().unwrap() = 400;
-    assert_eq!(run_once(&db, &sender, 50).await.unwrap().failed, 1);
+    assert_eq!(run_once(&db, &sender, 50).await.unwrap().failed, 2);
 
     let (_, list) = call(&app, Method::GET, "/v1/notifications", Some(&owner), None).await;
     assert_eq!(list[0]["status"], "failed");
@@ -306,8 +320,8 @@ async fn shop_without_whatsapp_number_fails_clearly(db: PgPool) {
     push(&app, &owner, &[order(c)]).await;
     let (url, _) = fake_meta().await;
     let sender = WhatsAppCloud::new(&url, "t").unwrap();
-    assert_eq!(run_once(&db, &sender, 50).await.unwrap().failed, 1);
-    let error: String = sqlx::query_scalar("SELECT last_error FROM notifications")
+    assert_eq!(run_once(&db, &sender, 50).await.unwrap().failed, 2);
+    let error: String = sqlx::query_scalar("SELECT last_error FROM notifications LIMIT 1")
         .fetch_one(&db)
         .await
         .unwrap();
@@ -385,9 +399,10 @@ async fn webhook_verifies_and_records_delivery(db: PgPool) {
     );
     assert_eq!(post("read", None).await, StatusCode::OK);
     assert_eq!(post("delivered", None).await, StatusCode::OK); // late, must not go backwards
-    let status: String = sqlx::query_scalar("SELECT status FROM notifications")
-        .fetch_one(&db)
-        .await
-        .unwrap();
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM notifications WHERE provider_id = 'wamid.1'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
     assert_eq!(status, "read");
 }

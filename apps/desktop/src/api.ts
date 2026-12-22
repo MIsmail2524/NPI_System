@@ -155,6 +155,7 @@ export type Settings = {
   payment_reminders: boolean;
   reminder_hour: number;
   stock_locations: string[];
+  order_reminder_hours: number;
 };
 export type Rejected = { idempotency_key: string; kind: string; reason: string };
 
@@ -229,15 +230,28 @@ export type Device = {
   last_seen_at: string | null;
   revoked: boolean;
 };
+export type OrderStatus = "open" | "confirmed" | "dispatched" | "delivered" | "fulfilled" | "cancelled";
 export type Order = {
   id: string;
   number: number;
+  customer_id: string;
   customer_name: string;
+  customer_phone: string | null;
   channel: string;
-  status: string;
+  status: OrderStatus;
   note: string | null;
+  delivery_address: string | null;
+  status_note: string | null;
   created_at: string;
   lines: { description: string; quantity: number; unit: string }[];
+};
+export type IntegrationKey = {
+  id: string;
+  name: string;
+  hint: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
 };
 export type Recipient = { event: string; phone: string; label: string };
 export type MessageLog = {
@@ -299,6 +313,7 @@ export type RecoveryPlan = {
   amount: number | null;
   anchor: string | null;
   marketing_opt_in: boolean;
+  price_tier?: "retail" | "wholesale";
 };
 export type ProductSales = { product_id: string; name: string; category: string | null; quantity: number; amount: number; stock: number };
 export type CustomerFigure = { customer_id: string; name: string; phone: string | null; area: string | null; value: number; balance: number };

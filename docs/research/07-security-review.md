@@ -41,6 +41,28 @@ Date: 2026-12-21. Scope: API server, desktop app (Tauri), recovery and customer 
 | All 17 desktop screens at Extra large text, dark: no clipping, no sideways scroll, no buttons under 32 px, every box labelled | Pass | scripted check in the browser preview |
 | Text contrast on all screens, light and dark (WCAG AA 4.5:1) | 3 failures found and fixed (green "Synced"/"Clear" 4.25, dark-mode "Advance" badge 3.37, some initials circles 2.99); now 4.7–9.7 | scripted check |
 
+## Round 3 (connected customers and the website, 2026-12-23)
+| Attack | Result | Proof |
+|---|---|---|
+| Website key used on staff, customer, sync and key-management endpoints | 401 everywhere | `connected.rs::website_keys_cannot_be_abused` |
+| Staff or customer tokens, `rtl_`, guessed keys on website endpoints | 401 | same |
+| Cashier creating or listing keys; shop B revoking shop A's key | 403 / 404 | same |
+| Shop B's key reading shop A's products or website orders, or ordering shop A's product codes | Empty / refused | same |
+| Website order with SQL in the reference, 41-character reference, bad phone, no lines, 0 / negative / 9 billion quantity, unknown code, 101 lines, 201-character name | 400, nothing written | same |
+| Resending the same website order (network retry) | One order; the same number returned | `connected.rs::website_orders_arrive_once…` |
+| Website order with an existing customer's phone and another name | Order goes to that customer; their details are never changed | `website_keys_cannot_be_abused` |
+| Revoked key | 401 at once | same |
+| A customer reading another customer's bills or payments; staff token on customer endpoints | Empty / 401 | `connected.rs::customers_only_see_their_own_records` |
+| `%`, `_`, quotes and 101-character searches on the customer product list | Plain text, 400 when too long | same |
+| Cost price or exact stock in customer views | Not included | `customers_see_bills_with_items…` |
+| Impossible order steps (delivered → dispatched), unknown steps, 301-character notes | 409 / 400 | `dispatch_note_reaches_the_customer` |
+| Website: customer RetailOS session in the browser or stored in clear | Never sent; AES-256-GCM at rest | NPI `test/retailos.test.js` |
+| Website: account data without proving the phone | Needs the WhatsApp code; wrong codes refused and rate-limited | same |
+| Website: RetailOS over plain HTTP to another machine | Connection disabled | same |
+| Website: vulnerable dependencies (body-parser, multer, qs, ip-address) | Updated; `npm audit` 0, checked in CI | NPI CI |
+
+Known limit: every website visitor's code request reaches RetailOS from the website server's address, so RetailOS's per-address limit (30 per minute) is shared by all website customers. The website adds its own per-visitor limits (5 code requests and 10 wrong codes per 15 minutes).
+
 ## Known remaining risks (owner decisions)
 - **Local databases are not encrypted** (desktop SQLite, phone SQLite). Mitigation now: Windows user accounts and BitLocker on shop computers; phone screen lock; backups disabled. Full fix: SQLCipher with a key in the OS keystore (planned, `CONTEXT.md`).
 - **Desktop auto-update signing** needs the updater key (`docs/RUNBOOK.md` section 6); until then install updates by hand from the GitHub release.

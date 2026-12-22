@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'money.dart';
+import 'tabs.dart';
 
 String friendly(Object e) =>
     e is ApiException ? e.toString() : 'No connection. Please try again.';
@@ -124,6 +125,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   Statement? _statement;
   String? _error;
+  int _tab = 0;
+
+  static const _titles = ['My account', 'Bills', 'Payments', 'Orders', 'Shop'];
 
   @override
   void initState() {
@@ -134,36 +138,36 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _load() async {
     try {
       final s = await widget.api.statement();
-      if (mounted) setState(() => _statement = s);
+      if (mounted) {
+        setState(() {
+          _statement = s;
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = friendly(e));
     }
   }
 
-  static const _labels = {
-    'sale': 'Purchase',
-    'payment': 'Payment',
-    'sales_return': 'Return',
-    'write_off': 'Adjustment',
-    'opening_balance': 'Opening balance',
-  };
-
   @override
   Widget build(BuildContext context) {
     final s = _statement;
+    final body = switch (_tab) {
+      1 => BillsTab(api: widget.api),
+      2 => PaymentsTab(api: widget.api),
+      3 => OrdersTab(api: widget.api),
+      4 => ShopTab(api: widget.api, wholesale: s?.wholesale ?? false),
+      _ => _Account(
+        statement: s,
+        error: _error,
+        onRefresh: _load,
+        go: (t) => setState(() => _tab = t),
+      ),
+    };
     return Scaffold(
       appBar: AppBar(
-        title: Text(s?.shopName ?? ''),
+        title: Text(_tab == 0 ? (s?.shopName ?? 'My account') : _titles[_tab]),
         actions: [
-          IconButton(
-            tooltip: 'My orders',
-            icon: const Icon(Icons.receipt_long),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => OrdersScreen(api: widget.api),
-              ),
-            ),
-          ),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
@@ -179,163 +183,30 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => NewOrderScreen(api: widget.api),
-            ),
-          );
-        },
-        icon: const Icon(Icons.add_shopping_cart),
-        label: const Text('Order'),
-      ),
-      body: _error != null
-          ? Center(child: Text(_error!))
-          : s == null
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Text('Assalam o Alaikum, ${s.name}'),
-                  const SizedBox(height: 8),
-                  Text(
-                    s.balance >= 0
-                        ? 'You owe ${formatPaisa(s.balance)}'
-                        : 'Advance with the shop: ${formatPaisa(-s.balance)}',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  for (final p in s.plans)
-                    Card(
-                      child: ListTile(
-                        title: Text('Installments (${p.frequency})'),
-                        subtitle: Text(
-                          'Paid ${formatPaisa(p.paid)} of ${formatPaisa(p.financed)}'
-                          '${p.overdue > 0 ? ' · overdue ${formatPaisa(p.overdue)}' : ''}',
-                        ),
-                        trailing: p.nextDue == null
-                            ? const Text('Completed')
-                            : Text(
-                                'Next: ${formatPaisa(p.nextDue!.amount)}\n${p.nextDue!.date}',
-                              ),
-                      ),
-                    ),
-                  const Divider(height: 32),
-                  for (final e in s.entries)
-                    ListTile(
-                      dense: true,
-                      title: Text(_labels[e.kind] ?? e.kind),
-                      subtitle: Text(e.date),
-                      trailing: Text(formatPaisa(e.amount)),
-                    ),
-                ],
-              ),
-            ),
-    );
-  }
-}
-
-class NewOrderScreen extends StatefulWidget {
-  const NewOrderScreen({super.key, required this.api});
-  final CustomerApi api;
-
-  @override
-  State<NewOrderScreen> createState() => _NewOrderScreenState();
-}
-
-class _NewOrderScreenState extends State<NewOrderScreen> {
-  final _items = <(TextEditingController, TextEditingController)>[
-    (TextEditingController(), TextEditingController(text: '1')),
-  ];
-  final _note = TextEditingController();
-  String? _message;
-  bool _busy = false;
-
-  Future<void> _send() async {
-    final items = <OrderItem>[];
-    for (final (name, qty) in _items) {
-      final q = int.tryParse(qty.text.trim());
-      if (name.text.trim().isEmpty) continue;
-      if (q == null || q <= 0) {
-        setState(() => _message = 'Quantity must be a whole number.');
-        return;
-      }
-      items.add(OrderItem(name.text.trim(), q, 'pc'));
-    }
-    if (items.isEmpty) {
-      setState(() => _message = 'Add at least one item.');
-      return;
-    }
-    setState(() => _busy = true);
-    try {
-      await widget.api.placeOrder(
-        items,
-        note: _note.text.trim().isEmpty ? null : _note.text.trim(),
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Order sent to the shop.')));
-      Navigator.of(context).pop();
-    } catch (e) {
-      setState(() => _message = friendly(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('New order')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          for (final (name, qty) in _items)
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: name,
-                    decoration: const InputDecoration(labelText: 'Item'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: qty,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Qty'),
-                  ),
-                ),
-              ],
-            ),
-          TextButton.icon(
-            onPressed: () => setState(
-              () => _items.add((
-                TextEditingController(),
-                TextEditingController(text: '1'),
-              )),
-            ),
-            icon: const Icon(Icons.add),
-            label: const Text('Add item'),
+      body: body,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (t) => setState(() => _tab = t),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            label: 'Account',
           ),
-          TextField(
-            controller: _note,
-            decoration: const InputDecoration(labelText: 'Note for the shop'),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_outlined),
+            label: 'Bills',
           ),
-          if (_message != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(_message!),
-            ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _send,
-            child: const Text('Send order'),
+          NavigationDestination(
+            icon: Icon(Icons.payments_outlined),
+            label: 'Payments',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.local_shipping_outlined),
+            label: 'Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            label: 'Shop',
           ),
         ],
       ),
@@ -343,36 +214,124 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   }
 }
 
-class OrdersScreen extends StatelessWidget {
-  const OrdersScreen({super.key, required this.api});
-  final CustomerApi api;
+class _Account extends StatelessWidget {
+  const _Account({
+    required this.statement,
+    required this.error,
+    required this.onRefresh,
+    required this.go,
+  });
+  final Statement? statement;
+  final String? error;
+  final Future<void> Function() onRefresh;
+  final void Function(int tab) go;
+
+  static const _labels = {
+    'sale': 'Purchase',
+    'payment': 'Payment',
+    'sales_return': 'Return',
+    'write_off': 'Adjustment',
+    'opening_balance': 'Opening balance',
+  };
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('My orders')),
-      body: FutureBuilder<List<MyOrder>>(
-        future: api.orders(),
-        builder: (context, snap) {
-          if (snap.hasError) return Center(child: Text(friendly(snap.error!)));
-          final orders = snap.data;
-          if (orders == null) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (orders.isEmpty) {
-            return const Center(child: Text('No orders yet.'));
-          }
-          return ListView(
-            children: [
-              for (final o in orders)
-                ListTile(
-                  title: Text('Order #${o.number}'),
-                  subtitle: Text(o.createdAt.substring(0, 10)),
-                  trailing: Text(o.status),
+    final s = statement;
+    if (s == null) {
+      return Center(
+        child: error == null
+            ? const CircularProgressIndicator()
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(error!),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: onRefresh,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
+      );
+    }
+    final theme = Theme.of(context);
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Assalam o Alaikum, ${s.name}'),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.balance > 0
+                        ? 'You owe'
+                        : s.balance < 0
+                        ? 'Advance with the shop'
+                        : 'Your account',
+                  ),
+                  Text(
+                    s.balance == 0 ? 'All clear' : formatPaisa(s.balance.abs()),
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => go(1),
+                        icon: const Icon(Icons.receipt_outlined),
+                        label: const Text('Bills'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => go(2),
+                        icon: const Icon(Icons.payments_outlined),
+                        label: const Text('Payments'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => go(4),
+                        icon: const Icon(Icons.add_shopping_cart),
+                        label: const Text('Order'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          for (final p in s.plans)
+            Card(
+              child: ListTile(
+                title: Text('Installments (${p.frequency})'),
+                subtitle: Text(
+                  'Paid ${formatPaisa(p.paid)} of ${formatPaisa(p.financed)}'
+                  '${p.overdue > 0 ? ' · overdue ${formatPaisa(p.overdue)}' : ''}',
                 ),
-            ],
-          );
-        },
+                trailing: p.nextDue == null
+                    ? const Text('Completed')
+                    : Text(
+                        'Next: ${formatPaisa(p.nextDue!.amount)}\n${p.nextDue!.date}',
+                      ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text('Recent activity', style: theme.textTheme.titleMedium),
+          for (final e in s.entries.take(20))
+            ListTile(
+              dense: true,
+              title: Text(_labels[e.kind] ?? e.kind),
+              subtitle: Text(e.date),
+              trailing: Text(formatPaisa(e.amount)),
+            ),
+        ],
       ),
     );
   }

@@ -1,5 +1,5 @@
 //! Background worker: sends queued WhatsApp notifications and queues the
-//! daily payment reminders.
+//! daily payment reminders and reminders about unconfirmed orders.
 //!
 //! Environment: `DATABASE_URL` (database owner role, not `retailos_app`),
 //! `RETAILOS_WHATSAPP_TOKEN` (permanent system-user token from Meta),
@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use retailos_server::notify::{WhatsAppCloud, run_once};
-use retailos_server::recovery::run_reminders;
+use retailos_server::recovery::{run_order_reminders, run_reminders};
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -47,6 +47,11 @@ async fn main() -> Result<()> {
                 Ok(0) => {}
                 Ok(queued) => tracing::info!(queued, "payment reminders queued"),
                 Err(err) => tracing::error!(%err, "reminder run failed"),
+            }
+            match run_order_reminders(&db).await {
+                Ok(0) => {}
+                Ok(queued) => tracing::info!(queued, "order reminders queued"),
+                Err(err) => tracing::error!(%err, "order reminder run failed"),
             }
             next_reminders = tokio::time::Instant::now() + Duration::from_secs(600);
         }

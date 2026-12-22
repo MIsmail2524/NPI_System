@@ -58,7 +58,26 @@ Status: **Done** = built and covered by tests; **Partial** = works, with the lim
 | Feature | Status | Proof |
 |---|---|---|
 | WhatsApp-code sign-in, statement, installment schedule, payment history | Done | `customer_api.rs`, `apps/customer/test` |
-| Place orders | Done | `customer_api.rs` |
+| Bills with items and what is still owed on each; payments with cash / bank and who received them | Done | `connected.rs::customers_see_bills…`, `apps/customer/test/tabs_test.dart` |
+| Order from the shop's product list (wholesale prices for trade customers), or write items not listed | Done | same |
+| Order progress Received → Confirmed → On the way → Delivered with driver note | Done | `connected.rs::dispatch_note_reaches_the_customer`, `tabs_test.dart` |
+
+## Orders and automation (retail + wholesale hardware)
+| Feature | Status | Proof |
+|---|---|---|
+| Order steps: new → confirmed → on the way (vehicle, driver) → delivered, or ready for pickup, or cancelled with reason | Done (desktop Orders) | `connected.rs`, `apps/desktop/src/orders.test.ts` |
+| WhatsApp to the customer at every step, and "order received" when any order is placed | Done | `connected.rs`, `notifications.rs` |
+| Reminder to the shop when an order is not confirmed after N hours (Settings) | Done (worker) | `connected.rs::unconfirmed_orders_remind_the_shop_once` |
+| Payment receipts and payment-due reminders | Done (earlier) | `notifications.rs`, `growth.rs` |
+| Wholesale (trade) customers see wholesale prices | Done (customer app, website orders use retail) | `connected.rs` |
+
+## Shop website (MIsmail2524/NPI)
+| Feature | Status | Proof |
+|---|---|---|
+| Website keys (owner creates / stops them in Settings → Website) | Done | `connected.rs::website_keys_cannot_be_abused` |
+| Website orders arrive in Orders (channel "website"), once, with retries; new phone numbers become customers | Done | `connected.rs`, NPI `test/retailos.test.js` |
+| Order steps and stock (optionally prices) flow back to the website by SKU = product code | Done | NPI `test/retailos.test.js` |
+| "Shop account & bills" page after WhatsApp code | Done | same |
 
 ## Platform
 | Feature | Status | Proof |
