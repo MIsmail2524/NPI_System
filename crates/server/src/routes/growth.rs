@@ -140,6 +140,9 @@ pub struct RecoveryPlan {
     pub amount: Option<i64>,
     pub anchor: Option<Date>,
     pub marketing_opt_in: bool,
+    /// `retail` or `wholesale` (trade customer). Left out = unchanged.
+    #[serde(default)]
+    pub price_tier: Option<String>,
 }
 
 /// `GET /v1/customers/{id}/recovery`
@@ -152,7 +155,7 @@ pub async fn get_recovery_plan(
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
     let plan: Option<RecoveryPlan> = sqlx::query_as(
         "SELECT recovery_frequency AS frequency, recovery_amount AS amount,
-                recovery_anchor AS anchor, marketing_opt_in
+                recovery_anchor AS anchor, marketing_opt_in, price_tier
            FROM customers WHERE id = $1",
     )
     .bind(id)
@@ -177,6 +180,10 @@ pub async fn set_recovery_plan(
         .is_some_and(|f| crate::recovery::parse_frequency(f).is_none())
         || plan.amount.is_some_and(|a| a <= 0)
         || (plan.frequency.is_none() && plan.amount.is_some())
+        || plan
+            .price_tier
+            .as_deref()
+            .is_some_and(|t| !["retail", "wholesale"].contains(&t))
     {
         return Err(ApiError::BadRequest("invalid recovery schedule".into()));
     }
@@ -184,7 +191,7 @@ pub async fn set_recovery_plan(
     let updated = sqlx::query(
         "UPDATE customers SET recovery_frequency = $2, recovery_amount = $3,
                 recovery_anchor = CASE WHEN $2::text IS NULL THEN NULL ELSE $4 END,
-                marketing_opt_in = $5, updated_at = now()
+                marketing_opt_in = $5, price_tier = coalesce($6, price_tier), updated_at = now()
           WHERE id = $1",
     )
     .bind(id)
@@ -192,6 +199,7 @@ pub async fn set_recovery_plan(
     .bind(plan.amount)
     .bind(plan.anchor)
     .bind(plan.marketing_opt_in)
+    .bind(plan.price_tier.as_deref())
     .execute(&mut *tx)
     .await?
     .rows_affected();

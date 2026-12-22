@@ -78,6 +78,17 @@ pub async fn limit_auth(State(state): State<AppState>, req: Request, next: Next)
     next.run(req).await
 }
 
+/// Looser limit for the shop website's server (product sync, orders,
+/// status checks).
+pub async fn limit_site(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let key = client_key(&state, &req);
+    if !state.site_limit.allow(&key) {
+        tracing::warn!(client = %key, "website rate limit hit");
+        return ApiError::TooManyRequests.into_response();
+    }
+    next.run(req).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

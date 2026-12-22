@@ -308,6 +308,46 @@ pub async fn run_reminders(db: &PgPool) -> sqlx::Result<usize> {
     Ok(total)
 }
 
+/// Remind the shop about orders still open after the shop's
+/// `order_reminder_hours` (once per order). Returns messages queued.
+pub async fn run_order_reminders(db: &PgPool) -> sqlx::Result<usize> {
+    let shops: Vec<(Uuid, i32)> = sqlx::query_as(
+        "SELECT t.id, s.order_reminder_hours
+           FROM tenants t JOIN tenant_settings s ON s.tenant_id = t.id
+          WHERE s.order_reminder_hours > 0 AND t.suspended_at IS NULL",
+    )
+    .fetch_all(db)
+    .await?;
+    let mut total = 0;
+    for (tenant_id, hours) in shops {
+        let mut tx = crate::db::begin_tenant(db, tenant_id).await?;
+        let waiting: Vec<(Uuid, i64, String, i64)> = sqlx::query_as(
+            "UPDATE orders o SET reminded_at = now()
+               FROM customers c
+              WHERE c.id = o.customer_id AND o.status = 'open' AND o.reminded_at IS NULL
+                AND o.created_at < now() - make_interval(hours => $1)
+             RETURNING o.id, o.number, c.name,
+                       (extract(epoch FROM now() - o.created_at) / 3600)::bigint",
+        )
+        .bind(hours)
+        .fetch_all(&mut *tx)
+        .await?;
+        for (id, number, name, waited) in waiting {
+            total += crate::notify::enqueue_for_event(
+                &mut tx,
+                tenant_id,
+                id,
+                "order_pending",
+                "order_pending",
+                &[number.to_string(), name, waited.to_string()],
+            )
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    Ok(total)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -8,6 +8,7 @@ pub mod customer;
 pub mod db;
 pub mod error;
 pub mod installments;
+pub mod integration;
 pub mod ledger;
 pub mod notify;
 pub mod ratelimit;
@@ -61,6 +62,9 @@ pub struct AppState {
     /// Sign-in and code requests allowed per address per minute
     /// (`RETAILOS_AUTH_RATE_PER_MIN`, default 30).
     pub auth_limit: std::sync::Arc<ratelimit::RateLimiter>,
+    /// Website (integration key) requests per address per minute
+    /// (`RETAILOS_SITE_RATE_PER_MIN`, default 600).
+    pub site_limit: std::sync::Arc<ratelimit::RateLimiter>,
     /// `RETAILOS_TRUST_PROXY=1` when the API sits behind our own proxy
     /// (Caddy), so the forwarded client address can be used.
     pub trust_proxy: bool,
@@ -81,6 +85,12 @@ impl AppState {
                     .ok()
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(30),
+            )),
+            site_limit: std::sync::Arc::new(ratelimit::RateLimiter::new(
+                std::env::var("RETAILOS_SITE_RATE_PER_MIN")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(600),
             )),
             trust_proxy: std::env::var("RETAILOS_TRUST_PROXY")
                 .is_ok_and(|v| v == "1" || v == "true"),
@@ -167,8 +177,16 @@ pub fn app(state: AppState) -> Router {
             "/admin/shops/{code}",
             axum::routing::put(routes::admin::update),
         )
+        .route(
+            "/integrations",
+            get(integration::list_keys).post(integration::create_key),
+        )
+        .route("/integrations/{id}/revoke", post(integration::revoke_key))
         .route("/customer/logout", post(customer::logout))
         .route("/customer/statement", get(customer::statement))
+        .route("/customer/bills", get(customer::my_bills))
+        .route("/customer/payments", get(customer::my_payments))
+        .route("/customer/products", get(customer::shop_products))
         .route(
             "/customer/orders",
             get(customer::my_orders).post(customer::place_order),
@@ -188,7 +206,17 @@ pub fn app(state: AppState) -> Router {
             state.clone(),
             ratelimit::limit_auth,
         ));
-    let v1 = v1.merge(limited);
+    let website = Router::new()
+        .route("/integration/products", get(integration::products))
+        .route(
+            "/integration/orders",
+            get(integration::order_statuses).post(integration::place_order),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            ratelimit::limit_site,
+        ));
+    let v1 = v1.merge(limited).merge(website);
     Router::new()
         .nest("/v1", v1)
         .layer(TraceLayer::new_for_http())

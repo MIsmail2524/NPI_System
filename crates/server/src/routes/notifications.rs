@@ -21,6 +21,7 @@ const EVENTS: &[&str] = &[
     "payment_received",
     "day_closed",
     "low_stock",
+    "order_pending",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -182,6 +183,7 @@ pub async fn retry(
 
 #[derive(Debug, Deserialize)]
 pub struct OrdersQuery {
+    /// One status, or `active` (open, confirmed or dispatched). Default open.
     pub status: Option<String>,
 }
 
@@ -191,9 +193,12 @@ pub struct OrderView {
     pub number: i64,
     pub customer_id: Uuid,
     pub customer_name: String,
+    pub customer_phone: Option<String>,
     pub channel: String,
     pub status: String,
     pub note: Option<String>,
+    pub delivery_address: Option<String>,
+    pub status_note: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     pub lines: Vec<OrderLineView>,
@@ -212,11 +217,23 @@ struct OrderRow {
     number: i64,
     customer_id: Uuid,
     customer_name: String,
+    customer_phone: Option<String>,
     channel: String,
     status: String,
     note: Option<String>,
+    delivery_address: Option<String>,
+    status_note: Option<String>,
     created_at: OffsetDateTime,
 }
+
+const STATUSES: &[&str] = &[
+    "open",
+    "confirmed",
+    "dispatched",
+    "delivered",
+    "fulfilled",
+    "cancelled",
+];
 
 /// `GET /v1/orders?status=open`
 pub async fn orders(
@@ -226,14 +243,19 @@ pub async fn orders(
 ) -> ApiResult<Json<Vec<OrderView>>> {
     auth.require(STAFF)?;
     let status = q.status.unwrap_or_else(|| "open".into());
+    let wanted: Vec<&str> = match status.as_str() {
+        "active" => vec!["open", "confirmed", "dispatched"],
+        s if STATUSES.contains(&s) => vec![s],
+        _ => return Err(ApiError::BadRequest("unknown order status".into())),
+    };
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
     let rows: Vec<OrderRow> = sqlx::query_as(
-        "SELECT o.id, o.number, o.customer_id, c.name AS customer_name, o.channel, o.status,
-                o.note, o.created_at
+        "SELECT o.id, o.number, o.customer_id, c.name AS customer_name, c.phone AS customer_phone,
+                o.channel, o.status, o.note, o.delivery_address, o.status_note, o.created_at
            FROM orders o JOIN customers c ON c.id = o.customer_id
-          WHERE o.status = $1 ORDER BY o.created_at DESC LIMIT 200",
+          WHERE o.status = ANY($1) ORDER BY o.created_at DESC LIMIT 200",
     )
-    .bind(&status)
+    .bind(&wanted)
     .fetch_all(&mut *tx)
     .await?;
     let mut out = Vec::with_capacity(rows.len());
@@ -249,9 +271,12 @@ pub async fn orders(
             number: r.number,
             customer_id: r.customer_id,
             customer_name: r.customer_name,
+            customer_phone: r.customer_phone,
             channel: r.channel,
             status: r.status,
             note: r.note,
+            delivery_address: r.delivery_address,
+            status_note: r.status_note,
             created_at: r.created_at,
             lines,
         });
@@ -263,9 +288,42 @@ pub async fn orders(
 #[derive(Debug, Deserialize)]
 pub struct OrderStatus {
     pub status: String,
+    /// Shown to the customer: vehicle and driver when dispatched, the reason
+    /// when cancelled.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
-/// `POST /v1/orders/{id}/status` — mark an open order fulfilled or cancelled.
+/// Which step may follow which. Ready for pickup (`fulfilled`) is the
+/// counter-sale path; confirmed → dispatched → delivered is delivery.
+pub fn may_move(from: &str, to: &str) -> bool {
+    matches!(
+        (from, to),
+        (
+            "open",
+            "confirmed" | "dispatched" | "fulfilled" | "delivered" | "cancelled"
+        ) | (
+            "confirmed",
+            "dispatched" | "fulfilled" | "delivered" | "cancelled"
+        ) | ("dispatched", "delivered" | "cancelled")
+            | ("fulfilled", "delivered")
+    )
+}
+
+/// WhatsApp template telling the customer about a step, if any.
+fn customer_template(status: &str) -> Option<&'static str> {
+    match status {
+        "confirmed" => Some("order_confirmed"),
+        "dispatched" => Some("order_dispatched"),
+        "delivered" => Some("order_delivered"),
+        "fulfilled" => Some("order_ready"),
+        "cancelled" => Some("order_cancelled"),
+        _ => None,
+    }
+}
+
+/// `POST /v1/orders/{id}/status` — move an order to its next step and tell
+/// the customer on WhatsApp.
 pub async fn set_order_status(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -273,44 +331,57 @@ pub async fn set_order_status(
     Json(body): Json<OrderStatus>,
 ) -> ApiResult<StatusCode> {
     auth.require(STAFF)?;
-    if !["fulfilled", "cancelled"].contains(&body.status.as_str()) {
-        return Err(ApiError::BadRequest(
-            "status must be fulfilled or cancelled".into(),
-        ));
+    let note = body
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty());
+    if !STATUSES.contains(&body.status.as_str()) || body.status == "open" {
+        return Err(ApiError::BadRequest("unknown order status".into()));
+    }
+    if note.is_some_and(|n| n.chars().count() > 300) {
+        return Err(ApiError::BadRequest("note is too long".into()));
     }
     let mut tx = state.begin_tenant(auth.tenant_id).await?;
-    let updated = sqlx::query(
-        "UPDATE orders SET status = $2, updated_at = now() WHERE id = $1 AND status = 'open'",
+    let row: Option<(String, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT o.status, o.number, c.name, c.phone FROM orders o
+           JOIN customers c ON c.id = o.customer_id
+          WHERE o.id = $1 FOR UPDATE OF o",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (from, number, name, phone) = row.ok_or(ApiError::NotFound)?;
+    if !may_move(&from, &body.status) {
+        return Err(ApiError::Conflict(format!(
+            "an order that is {from} cannot become {}",
+            body.status
+        )));
+    }
+    sqlx::query(
+        "UPDATE orders SET status = $2, status_note = coalesce($3, status_note), updated_at = now()
+          WHERE id = $1",
     )
     .bind(id)
     .bind(&body.status)
+    .bind(note)
     .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    if updated == 0 {
-        return Err(ApiError::NotFound);
-    }
-    if body.status == "fulfilled" {
-        // Tell the customer the order is ready (if we have their number).
-        let row: Option<(i64, String, Option<String>)> = sqlx::query_as(
-            "SELECT o.number, c.name, c.phone FROM orders o JOIN customers c ON c.id = o.customer_id
-              WHERE o.id = $1",
-        )
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if let Some((number, name, Some(phone))) = row {
-            crate::notify::enqueue(
-                &mut tx,
-                auth.tenant_id,
-                id,
-                "order_ready",
-                &phone,
-                "order_ready",
-                &[name, number.to_string()],
-            )
-            .await?;
+    .await?;
+    if let (Some(template), Some(phone)) = (customer_template(&body.status), phone) {
+        let mut params = vec![name, number.to_string()];
+        if matches!(body.status.as_str(), "dispatched" | "cancelled") {
+            params.push(note.unwrap_or("-").to_owned());
         }
+        notify::enqueue(
+            &mut tx,
+            auth.tenant_id,
+            id,
+            &format!("order_{}", body.status),
+            &phone,
+            template,
+            &params,
+        )
+        .await?;
     }
     audit(
         &mut tx,

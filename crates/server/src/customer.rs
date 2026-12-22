@@ -1,5 +1,6 @@
 //! Customer app API: sign in with a WhatsApp code, see the statement and
-//! installment plans, place and track orders. A customer can never move
+//! installment plans, bills with their items, payments, the shop's
+//! products, place and track orders. A customer can never move
 //! money or see anyone else's data.
 
 use axum::Json;
@@ -222,7 +223,7 @@ pub struct CustomerUser {
 impl CustomerUser {
     /// Acting identity for shared mutation logic: role `Customer`, whose
     /// only permitted mutation is an order for themself.
-    fn as_auth(&self) -> AuthUser {
+    pub(crate) fn as_auth(&self) -> AuthUser {
         AuthUser {
             session_id: self.session_id,
             tenant_id: self.tenant_id,
@@ -301,6 +302,8 @@ pub struct Statement {
     pub shop_name: String,
     /// Paisa the customer owes (negative = advance with the shop).
     pub balance: i64,
+    /// Trade customer: sees wholesale prices.
+    pub wholesale: bool,
     pub entries: Vec<StatementEntry>,
     pub plans: Vec<PlanView>,
 }
@@ -311,8 +314,9 @@ pub async fn statement(
     me: CustomerUser,
 ) -> ApiResult<Json<Statement>> {
     let mut tx = state.begin_tenant(me.tenant_id).await?;
-    let (name, shop_name): (String, String) = sqlx::query_as(
-        "SELECT c.name, t.name FROM customers c JOIN tenants t ON t.id = c.tenant_id WHERE c.id = $1",
+    let (name, shop_name, wholesale): (String, String, bool) = sqlx::query_as(
+        "SELECT c.name, t.name, c.price_tier = 'wholesale'
+           FROM customers c JOIN tenants t ON t.id = c.tenant_id WHERE c.id = $1",
     )
     .bind(me.customer_id)
     .fetch_one(&mut *tx)
@@ -375,6 +379,7 @@ pub async fn statement(
         name,
         shop_name,
         balance,
+        wholesale,
         entries,
         plans,
     }))
@@ -438,9 +443,16 @@ pub async fn place_order(
 pub struct MyOrder {
     pub id: Uuid,
     pub number: i64,
+    /// open, confirmed, dispatched, delivered, fulfilled (ready for pickup)
+    /// or cancelled.
     pub status: String,
+    /// Vehicle and driver when dispatched, the reason when cancelled.
+    pub status_note: Option<String>,
+    pub channel: String,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    #[sqlx(skip)]
+    pub lines: Vec<crate::routes::notifications::OrderLineView>,
 }
 
 /// `GET /v1/customer/orders`
@@ -449,11 +461,206 @@ pub async fn my_orders(
     me: CustomerUser,
 ) -> ApiResult<Json<Vec<MyOrder>>> {
     let mut tx = state.begin_tenant(me.tenant_id).await?;
-    let rows = sqlx::query_as(
-        "SELECT id, number, status, created_at FROM orders WHERE customer_id = $1
-          ORDER BY created_at DESC LIMIT 100",
+    let mut rows: Vec<MyOrder> = sqlx::query_as(
+        "SELECT id, number, status, status_note, channel, created_at FROM orders
+          WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 100",
     )
     .bind(me.customer_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    for order in &mut rows {
+        order.lines = sqlx::query_as(
+            "SELECT description, quantity, unit FROM order_lines WHERE order_id = $1 ORDER BY line_no",
+        )
+        .bind(order.id)
+        .fetch_all(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(rows))
+}
+
+/// What is still owed on each of a customer's debts (bills, opening
+/// balance), paying the oldest first. Keyed by journal entry id.
+pub async fn open_amounts(
+    conn: &mut PgConnection,
+    customer_id: Uuid,
+) -> sqlx::Result<std::collections::HashMap<Uuid, i64>> {
+    let entries: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT e.id, sum(CASE p.side WHEN 'debit' THEN p.amount ELSE -p.amount END)::bigint
+           FROM postings p JOIN journal_entries e ON e.id = p.entry_id
+          WHERE p.account_kind = 'customer_receivable' AND p.account_ref = $1
+          GROUP BY e.id, e.occurred_at ORDER BY e.occurred_at, e.id",
+    )
+    .bind(customer_id)
+    .fetch_all(conn)
+    .await?;
+    Ok(retailos_core::allocation::allocate_oldest_first(&entries))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct BillLineView {
+    pub description: String,
+    pub quantity: i64,
+    pub unit: String,
+    pub unit_price: i64,
+    pub amount: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct MyBill {
+    pub id: Uuid,
+    pub number: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub occurred_at: OffsetDateTime,
+    /// Paisa after discount.
+    pub total: i64,
+    pub discount: i64,
+    /// Paid in cash or bank at the counter.
+    pub paid_at_sale: i64,
+    /// Put on the customer's account.
+    pub on_account: i64,
+    /// Of `on_account`, what later payments have not yet covered.
+    #[sqlx(skip)]
+    pub remaining: i64,
+    #[sqlx(skip)]
+    pub lines: Vec<BillLineView>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BillsQuery {
+    /// Only bills with something still owed.
+    #[serde(default)]
+    pub unpaid: bool,
+}
+
+/// `GET /v1/customer/bills` — newest first, with items and what is still
+/// owed on each.
+pub async fn my_bills(
+    State(state): State<AppState>,
+    me: CustomerUser,
+    axum::extract::Query(q): axum::extract::Query<BillsQuery>,
+) -> ApiResult<Json<Vec<MyBill>>> {
+    let mut tx = state.begin_tenant(me.tenant_id).await?;
+    let open = open_amounts(&mut tx, me.customer_id).await?;
+    let mut bills: Vec<MyBill> = sqlx::query_as(
+        "SELECT b.id, b.number, e.occurred_at, b.net AS total, b.discount,
+                (b.paid_now + b.paid_bank) AS paid_at_sale,
+                (b.net - b.paid_now - b.paid_bank) AS on_account
+           FROM bills b JOIN journal_entries e ON e.id = b.id
+          WHERE b.customer_id = $1
+          ORDER BY e.occurred_at DESC LIMIT 200",
+    )
+    .bind(me.customer_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    for bill in &mut bills {
+        bill.remaining = open.get(&bill.id).copied().unwrap_or(0).max(0);
+    }
+    if q.unpaid {
+        bills.retain(|b| b.remaining > 0);
+    }
+    for bill in &mut bills {
+        bill.lines = sqlx::query_as(
+            "SELECT description, quantity, unit, unit_price, amount FROM bill_lines
+              WHERE bill_id = $1 ORDER BY line_no",
+        )
+        .bind(bill.id)
+        .fetch_all(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(bills))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct MyPayment {
+    pub id: Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub occurred_at: OffsetDateTime,
+    pub amount: i64,
+    /// `cash` or `bank`.
+    pub method: String,
+    /// Staff or agent who took it.
+    pub received_by: Option<String>,
+    /// Cancelled by the shop afterwards.
+    pub reversed: bool,
+}
+
+/// `GET /v1/customer/payments` — newest first.
+pub async fn my_payments(
+    State(state): State<AppState>,
+    me: CustomerUser,
+) -> ApiResult<Json<Vec<MyPayment>>> {
+    let mut tx = state.begin_tenant(me.tenant_id).await?;
+    let rows = sqlx::query_as(
+        "SELECT e.id, e.occurred_at, p.amount,
+                CASE WHEN EXISTS (SELECT 1 FROM postings x WHERE x.entry_id = e.id
+                                     AND x.account_kind = 'bank' AND x.side = 'debit')
+                     THEN 'bank' ELSE 'cash' END AS method,
+                u.name AS received_by,
+                EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_id = e.id) AS reversed
+           FROM journal_entries e
+           JOIN postings p ON p.entry_id = e.id
+           LEFT JOIN users u ON u.id = e.created_by
+          WHERE e.kind = 'payment' AND p.account_kind = 'customer_receivable'
+            AND p.account_ref = $1 AND p.side = 'credit'
+          ORDER BY e.occurred_at DESC LIMIT 200",
+    )
+    .bind(me.customer_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(rows))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+pub struct ShopProduct {
+    pub id: Uuid,
+    pub code: Option<String>,
+    pub name: String,
+    pub category: Option<String>,
+    pub unit: String,
+    /// The customer's price in paisa (wholesale for trade customers).
+    pub price: i64,
+    pub in_stock: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ProductsQuery {
+    #[serde(default)]
+    pub q: String,
+    #[serde(default)]
+    pub category: Option<String>,
+}
+
+/// `GET /v1/customer/products?q=&category=` — what the customer can order.
+/// Never shows cost prices or exact stock.
+pub async fn shop_products(
+    State(state): State<AppState>,
+    me: CustomerUser,
+    axum::extract::Query(q): axum::extract::Query<ProductsQuery>,
+) -> ApiResult<Json<Vec<ShopProduct>>> {
+    if q.q.chars().count() > 100 || q.category.as_ref().is_some_and(|c| c.chars().count() > 100) {
+        return Err(ApiError::BadRequest("search is too long".into()));
+    }
+    let mut tx = state.begin_tenant(me.tenant_id).await?;
+    let rows = sqlx::query_as(
+        "SELECT p.id, p.sku AS code, p.name, p.category, p.base_unit AS unit,
+                CASE WHEN c.price_tier = 'wholesale' AND p.wholesale_price IS NOT NULL
+                     THEN p.wholesale_price ELSE p.retail_price END AS price,
+                coalesce(s.quantity, 0) > 0 AS in_stock
+           FROM products p
+           JOIN customers c ON c.id = $1
+           LEFT JOIN stock_balances s ON s.product_id = p.id
+          WHERE p.active
+            AND ($2 = '' OR p.name ILIKE '%' || $2 || '%' OR p.sku = $2)
+            AND ($3::text IS NULL OR p.category = $3)
+          ORDER BY p.category NULLS LAST, p.name LIMIT 200",
+    )
+    .bind(me.customer_id)
+    .bind(q.q.trim().replace(['%', '_', '\\'], ""))
+    .bind(q.category.as_deref())
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
