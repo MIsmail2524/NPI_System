@@ -216,7 +216,7 @@ function App() {
           {screen === "marketing" && <Marketing refreshKey={refreshKey} />}
           {screen === "staff" && <Staff />}
           {screen === "whatsapp" && <Messages />}
-          {screen === "settings" && <SettingsPage />}
+          {screen === "settings" && <SettingsPage owner={session.role === "owner"} />}
         </main>
       </div>
 

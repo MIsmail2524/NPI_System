@@ -568,3 +568,11 @@ tbody tr:hover td { background: var(--hover); }
 @keyframes added { from { background: color-mix(in srgb, var(--accent) 28%, transparent); } to { background: transparent; } }
 .cart tr.just-added td { animation: added 0.9s ease-out; }
 @media (prefers-reduced-motion: reduce) { .cart tr.just-added td { animation: none; outline: 2px solid var(--accent); } }
+/* Order steps: colour plus the word, never colour alone */
+.status-open { background: var(--accent-soft); color: var(--accent-strong); }
+.status-confirmed, .status-fulfilled { background: color-mix(in srgb, var(--advance) 16%, transparent); color: var(--advance); }
+.status-dispatched { background: color-mix(in srgb, var(--owes) 14%, transparent); color: var(--owes); }
+.status-delivered { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.status-cancelled { background: var(--hover); color: var(--muted); }
+button.danger-text { color: var(--danger); }
+.key-once { font-family: ui-monospace, monospace; word-break: break-all; padding: 10px; border: 2px dashed var(--accent); border-radius: 10px; user-select: all; }

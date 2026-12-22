@@ -60,12 +60,33 @@ const online: Record<string, unknown> = {
     by_person: [{ user_id: "u3", name: "Bilal (agent)", role: "agent", collected: 150_000, payments: 1, visits: 3, promises: 1 }],
     by_day: [{ date: today, collected: 150_000 }],
   },
-  "/v1/orders": [],
+  "/v1/integrations": [
+    { id: "k1", name: "Shop website", hint: "x9Qa", created_at: `${today}T08:00:00Z`, last_used_at: `${today}T11:58:00Z`, revoked_at: null },
+  ],
   "/v1/campaigns": [],
   "/v1/tasks": [],
   "/v1/notifications": [],
   "/v1/notification-recipients": [],
 };
+
+const orders = [
+  {
+    id: "o3", number: 3, customer_id: "c5", customer_name: "Web Buyer", customer_phone: "03215556667", channel: "website", status: "open",
+    note: "Website order NPI-0003: Call before coming", delivery_address: "Street 4, Satellite Town, Sargodha", status_note: null,
+    created_at: `${today}T11:40:00Z`,
+    lines: [{ description: "Door hinge 4 inch", quantity: 24, unit: "pc" }, { description: "Wood screws 1 inch (box)", quantity: 2, unit: "pc" }],
+  },
+  {
+    id: "o2", number: 2, customer_id: "c1", customer_name: "Hamza Traders", customer_phone: "03011111111", channel: "agent", status: "confirmed",
+    note: null, delivery_address: null, status_note: null, created_at: `${today}T09:10:00Z`,
+    lines: [{ description: "PVC pipe 1/2 inch", quantity: 40, unit: "pc" }],
+  },
+  {
+    id: "o1", number: 1, customer_id: "c3", customer_name: "Farah Ahmed", customer_phone: "03033333333", channel: "customer", status: "dispatched",
+    note: null, delivery_address: null, status_note: "Loader rickshaw, driver Aslam 0300 1234567", created_at: `${today}T08:05:00Z`,
+    lines: [{ description: "Wall paint 1 litre", quantity: 4, unit: "pc" }],
+  },
+];
 
 const reports: Record<string, unknown> = {
   "/v1/reports/dashboard": {
@@ -78,6 +99,7 @@ const reports: Record<string, unknown> = {
     shop_name: "Demo Hardware Store", cashier_discount_bps: 200, receipt_header: "", receipt_footer: "Thank you!",
     receipt_width: 48, payment_reminders: false, reminder_hour: 10,
     stock_locations: ["Sargodha Dukan", "Godam 1", "Godam 2"],
+    order_reminder_hours: 2,
   },
 };
 
@@ -127,6 +149,10 @@ export async function previewInvoke(cmd: string, args: Record<string, unknown> =
       return reports[String(args.path).split("?")[0]] ?? null;
     case "online": {
       const path = String(args.path).split("?")[0];
+      if (path === "/v1/orders") {
+        const status = new URLSearchParams(String(args.path).split("?")[1] ?? "").get("status") ?? "open";
+        return orders.filter((o) => (status === "active" ? ["open", "confirmed", "dispatched"].includes(o.status) : o.status === status));
+      }
       if (path === "/v1/reports/insights") return insights();
       if (path === "/v1/stock/movements") return [];
       return online[path] ?? {};

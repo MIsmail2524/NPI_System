@@ -36,7 +36,7 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
     if (manager) api.dashboard().then((d) => { setDash(d); setToday(d.today); }).catch(fail);
     else if (counter) api.dayReport().then((d) => setToday(d.totals)).catch(fail);
     api.online<DueItem[]>("GET", "/v1/recovery/today").then(setDue).catch(() => setDue(null));
-    if (counter) api.online<Order[]>("GET", "/v1/orders?status=open").then(setOrders).catch(() => setOrders(null));
+    if (counter) api.online<Order[]>("GET", "/v1/orders?status=active").then(setOrders).catch(() => setOrders(null));
   }, [manager, counter, refreshKey]);
 
   const items = allItems(session.role);
@@ -44,7 +44,7 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
   const dueTotal = due?.reduce((s, d) => s + d.amount_due, 0) ?? 0;
 
   const attention: { text: string; screen: Screen }[] = [];
-  if (orders && orders.length > 0) attention.push({ text: `${orders.length} open order(s) waiting`, screen: "orders" });
+  if (orders && orders.length > 0) attention.push({ text: `${orders.length} order(s) to confirm or send out`, screen: "orders" });
   if (due && due.length > 0) attention.push({ text: `${due.length} customer(s) to collect from today: ${formatPaisa(dueTotal)}`, screen: "recovery" });
   if (dash && dash.plans_overdue > 0) attention.push({ text: `${dash.plans_overdue} installment plan(s) overdue: ${formatPaisa(dash.overdue)}`, screen: "recovery" });
   if (dash && dash.broken_promises > 0) attention.push({ text: `${dash.broken_promises} broken promise(s)`, screen: "recovery" });
