@@ -47,6 +47,8 @@
 ## Decisions log (short)
 | Date | Decision | Where |
 |---|---|---|
+| 2026-12-23 | Phase 11 connected customers: customer bills/payments/products API; website integration keys (`integration_keys`, SHA-256 hash, shown once, owner only, max 5 live) acting as role `Website` (may only add new customers and place orders through `apply_batch`); website orders idempotent on the website's code (`integration_orders`); order steps open → confirmed → dispatched → delivered / fulfilled / cancelled with WhatsApp to the customer; `order_pending` reminder (worker, `order_reminder_hours`); `customers.price_tier`; migration 16. Bill "still owed" logic moved to `retailos_core::allocation` | docs/plan/phase-11-connected-customers.md |
+| 2026-12-23 | NPI website (`MIsmail2524/NPI`, local `/home/ismail-sheikh/Desktop/NPI/repo`) connects via `server/retailos.js`: order push with retries, status and stock sync by SKU, customer account link with encrypted server-side token. Env in `.env.example` | NPI README |
 | 2026-12-19 | Rules moved to `AGENTS.md` (neutral for any assistant); `CLAUDE.md` imports it | AGENTS.md |
 | 2026-12-19 | Commits only under owner's name, no tool attribution, small incremental pushes | AGENTS.md |
 | 2026-12-19 | ADR-0001 (Rust) and ADR-0002 (custom sync) accepted | docs/decisions |
