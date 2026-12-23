@@ -12,8 +12,6 @@
 - **What exists now:** server (Rust/Axum/Postgres, RLS on every table, append-only money and stock ledgers), shared core rules, offline client crate, Tauri desktop, Flutter recovery and customer apps, WhatsApp worker, deployment (Docker, Caddy, backups), release workflow.
 - **Not built yet:**
   - Urdu bitmap receipts (non-ASCII prints as `?`).
-  - Sales-history archive import from Candela.
-  - Mapping of `tblProductItem`, `tblDefProductPrice` and receivables tables. Needs the owner to copy `D:\CandelaExport\00_all_columns.csv` (column names only) into the repo folder.
   - Attendance with fingerprint device; Bluetooth printing and photo proof in the recovery app.
   - Multi-branch stock.
   - FBR integration.
@@ -47,6 +45,7 @@
 ## Decisions log (short)
 | Date | Decision | Where |
 |---|---|---|
+| 2026-12-23 | Candela native tables mapped from the owner's `00_all_columns.csv` (git-ignored): categories, areas, items, current prices, shop prices, stock, receivables, supplier closings, and old bills into a read-only archive (`legacy_sales`, migration 17; `/v1/history/sales`, `/v1/customers/{id}/history`, `/v1/customer/history`). Import ids are per shop now | docs/research/03-real-data-candela.md |
 | 2026-12-23 | Phase 11 connected customers: customer bills/payments/products API; website integration keys (`integration_keys`, SHA-256 hash, shown once, owner only, max 5 live) acting as role `Website` (may only add new customers and place orders through `apply_batch`); website orders idempotent on the website's code (`integration_orders`); order steps open → confirmed → dispatched → delivered / fulfilled / cancelled with WhatsApp to the customer; `order_pending` reminder (worker, `order_reminder_hours`); `customers.price_tier`; migration 16. Bill "still owed" logic moved to `retailos_core::allocation` | docs/plan/phase-11-connected-customers.md |
 | 2026-12-23 | NPI website (`MIsmail2524/NPI`, local `/home/ismail-sheikh/Desktop/NPI/repo`) connects via `server/retailos.js`: order push with retries, status and stock sync by SKU, customer account link with encrypted server-side token. Env in `.env.example` | NPI README |
 | 2026-12-19 | Rules moved to `AGENTS.md` (neutral for any assistant); `CLAUDE.md` imports it | AGENTS.md |
@@ -77,6 +76,6 @@
 | 2026-12-19 | Login resolves the shop via SECURITY DEFINER functions; tenants/devices/sessions are RLS-enabled but not FORCE'd so those functions can run before a tenant context exists | migration 4 |
 
 ## Next step
-1. When `00_all_columns.csv` arrives: map `tblProductItem`, `tblDefProductPrice`, receivables, stock snapshot and sales history in `candela.rs` (skip impossible dates; walk-ins history only).
+1. Owner: dry-run the Candela import on the real export (`retailos-server import-candela <shop> D:\CandelaExport\csv`), check totals against Candela's receivables / payables reports, then `--commit`.
 2. Owner: submit the new WhatsApp templates in Meta (list in `docs/WHATSAPP.md`).
 3. Next features: Urdu bitmap receipts, attendance device, Bluetooth printing in the recovery app.

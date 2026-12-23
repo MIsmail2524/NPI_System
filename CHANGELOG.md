@@ -4,8 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 ### Added
+- Candela import straight from the native export tables (categories, areas, item codes, current and shop prices, stock, customer receivables, supplier closings) and a read-only archive of old bills, viewable on the desktop (Sales list, customer screen) and in the customer app (Bills → Older bills).
 - Connected customers and the shop website (`docs/plan/phase-11-connected-customers.md`): customer API for bills (items, still owed), payments and the product list; customer app with Account, Bills, Payments, Orders and Shop tabs; website integration keys (Settings → Website), website orders (`/v1/integration/*`) and status; the NPI website sends its orders, follows order steps and stock, and shows customers their shop account after a WhatsApp code.
 - Order automation for a retail and wholesale hardware shop: order steps confirmed → on the way (vehicle and driver) → delivered, ready for pickup, cancelled with reason, each messaged to the customer on WhatsApp; "order received" message for every order; reminder to the shop about orders not confirmed in time; wholesale price tier per customer.
+
+### Fixed
+- Imported Candela records now get ids per shop, so two shops importing their exports can never collide.
 
 ### Security
 - Round 3 attack tests for website keys, website orders and customer views (`crates/server/tests/connected.rs`, `docs/research/07-security-review.md`).
