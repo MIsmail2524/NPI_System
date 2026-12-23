@@ -71,6 +71,12 @@ Status: **Done** = built and covered by tests; **Partial** = works, with the lim
 | Payment receipts and payment-due reminders | Done (earlier) | `notifications.rs`, `growth.rs` |
 | Wholesale (trade) customers see wholesale prices | Done (customer app, website orders use retail) | `connected.rs` |
 
+## Moving from Candela
+| Feature | Status | Proof |
+|---|---|---|
+| Customers, suppliers, products, categories, areas, barcodes, prices, stock, opening balances from the native export | Done (dry run first) | `candela_import.rs`, `candela_native.rs` |
+| Old bills (2000 → today) viewable, never re-posted | Done | `candela_native.rs`, `money.test.ts`, `tabs_test.dart` |
+
 ## Shop website (MIsmail2524/NPI)
 | Feature | Status | Proof |
 |---|---|---|

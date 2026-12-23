@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatPaisa, formatPhone, parsePercent, parseRupees, rupeeText } from "./money";
+import { quantityText } from "./OldBills";
 
 describe("parseRupees", () => {
   it("parses whole and fractional rupees exactly", () => {
@@ -62,5 +63,14 @@ describe("formatPhone", () => {
   it("leaves other numbers alone", () => {
     expect(formatPhone("021-34567890")).toBe("021-34567890");
     expect(formatPhone(null)).toBe("");
+  });
+});
+
+
+describe("old bill quantities", () => {
+  it("shows thousandths as plain numbers", () => {
+    expect(quantityText(12000)).toBe("12");
+    expect(quantityText(1500)).toBe("1.5");
+    expect(quantityText(250)).toBe("0.25");
   });
 });

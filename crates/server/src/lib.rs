@@ -187,6 +187,9 @@ pub fn app(state: AppState) -> Router {
         .route("/customer/bills", get(customer::my_bills))
         .route("/customer/payments", get(customer::my_payments))
         .route("/customer/products", get(customer::shop_products))
+        .route("/customer/history", get(routes::history::mine))
+        .route("/history/sales", get(routes::history::sales))
+        .route("/customers/{id}/history", get(routes::history::customer))
         .route(
             "/customer/orders",
             get(customer::my_orders).post(customer::place_order),

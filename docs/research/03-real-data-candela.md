@@ -39,7 +39,26 @@ Date: 2026-12-19 · Source: the owner's earlier RetailOS project (`RetailOS-*/`,
 - Suppliers and purchases: `supplier_upsert`, `purchase` (supplier invoice: lines into stock, amount owed to the supplier, optional payment now), `supplier_payment`. New ledger accounts: `purchases` and `bank`.
 - Candela importer reads the native export CSVs for tables whose columns are verified (`tblMemberInfo`, `tblDefCategory`, `tblDefProducts`, `tblDefSuppliers`) with keys from Candela ids, so re-running is safe even with corrected files. Opening customer/supplier balances come from a two-column CSV taken from Candela's receivable/payable report (sign conventions of the raw tables are not verified yet).
 
-## 4. Still needs the owner (not blocking)
-- Copy `D:\CandelaExport\00_all_columns.csv` (column names only, no customer data) into the repository folder so the remaining mappings (`tblProductItem`, `tblDefProductPrice`, receivables, stock snapshot) can be written against real column names instead of guesses.
-- Decide treatment of walk-in history and future-dated sales.
+## 4. Native-table mapping (2026-12-23, from the shop's `00_all_columns.csv`)
+The column list (5,803 columns) stays on the owner's machine (git-ignored: third-party schema). Mapping used by `crates/server/src/candela.rs`:
+
+| Candela table → columns | RetailOS |
+|---|---|
+| `tblDefCityAreas` `city_area_id, field_name`; `tblMemberInfo.City_Area_ID` | customer area |
+| `tblDefCategory` `category_id, field_name`; `tblDefProducts.category_id` | product category |
+| `tblProductItem` `Product_Item_ID → Product_ID`, `Avg_Cost_Price`, `CustomerSKUCode…5` | item → product link; cost when the product has none; extra codes become barcodes |
+| `tblDefProductPrice` `product_item_id, product_price, start_date, end_date` | retail price = latest start not in the future and not ended |
+| `tblDefProductPriceShopBased` `Item_id, Price` | shop's own price, wins over the general price |
+| `tblDefProductPriceCustomerBased` | not imported (count reported); mark trade customers Wholesale |
+| `tblShopProductInventory` `Product_Item_ID, quantity` | opening stock (all shop rows added, fractions reported) |
+| `tblCustomerReceiveable` `Customer_id, Current_Balance` (+ `Total_Sale/Receipt/Payment` cross-check) | customer opening balance, positive = owes; a customer listed twice blocks the commit |
+| `tblSupplierClosingBalance` `supplier_id, closing_date, closing_balance` | supplier opening balance from the latest closing (reported for checking against the payables report) |
+| `tblSales` + `tblSalesLineItems` | read-only archive `legacy_sales` / `legacy_sale_lines` (migration 17), never posted to the ledger; dates before 2000 or in the future are left out and counted |
+
+Hand-made `prices.csv`, `customer_balances.csv`, `supplier_balances.csv` and `stock.csv` still win when present. Imported ids are now per shop (UUIDv5 of the shop, table and Candela id), so two shops importing the same export never collide.
+
+Walk-in buyers stay in the archive only (name and phone on the old bill); future-dated sales are left out.
+
+## 5. Still needs the owner (not blocking)
+- Run the import as a dry run on the real export and compare `customers_owed` and `suppliers_owed` with Candela's receivables and payables reports before `--commit` (`docs/RUNBOOK.md`).
 - Urdu receipts need bitmap printing (customer names are often in Urdu); currently non-ASCII prints as `?`.

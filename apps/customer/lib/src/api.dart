@@ -178,7 +178,9 @@ class BillLine {
     this.amount,
   );
   final String description;
-  final int quantity;
+
+  /// "2", or "1.5" on old Candela bills.
+  final String quantity;
   final String unit;
   final int unitPrice;
   final int amount;
@@ -194,7 +196,11 @@ class Bill {
     required this.onAccount,
     required this.remaining,
     required this.lines,
+    this.old = false,
   });
+
+  /// From the shop's old system: shown for reference only.
+  final bool old;
   final String number;
   final String date;
   final int total;
@@ -218,13 +224,23 @@ class Bill {
       for (final l in b['lines'] as List)
         BillLine(
           (l as Map)['description'] as String,
-          l['quantity'] as int,
+          '${l['quantity'] as int}',
           l['unit'] as String,
           l['unit_price'] as int,
           l['amount'] as int,
         ),
     ],
   );
+}
+
+/// 12000 → "12", 1500 → "1.5".
+String milliText(int milli) {
+  if (milli % 1000 == 0) return '${milli ~/ 1000}';
+  var text = (milli / 1000).toStringAsFixed(3);
+  while (text.endsWith('0')) {
+    text = text.substring(0, text.length - 1);
+  }
+  return text;
 }
 
 class Payment {
@@ -371,6 +387,32 @@ class CustomerApi {
         p['method'] as String,
         p['received_by'] as String?,
         p['reversed'] as bool,
+      ),
+  ];
+
+  /// Bills from the shop's old system (Candela), newest first. View only:
+  /// what is owed is already in the balance.
+  Future<List<Bill>> oldBills() async => [
+    for (final b in await _list('/v1/customer/history'))
+      Bill(
+        number: ((b as Map)['invoice_no'] as String?) ?? '—',
+        date: b['sold_at'] as String,
+        total: b['net'] as int,
+        discount: b['discount'] as int,
+        paidAtSale: (b['cash'] as int) + (b['card'] as int),
+        onAccount: b['credit'] as int,
+        remaining: 0,
+        old: true,
+        lines: [
+          for (final l in b['lines'] as List)
+            BillLine(
+              (l as Map)['description'] as String,
+              milliText(l['quantity_milli'] as int),
+              'pc',
+              l['unit_price'] as int,
+              l['amount'] as int,
+            ),
+        ],
       ),
   ];
 

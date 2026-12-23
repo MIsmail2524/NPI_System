@@ -49,3 +49,6 @@ retailos/
 
 # Customer web app unpacked on the server from the release zip
 deploy/customer-web/
+
+# Candela schema export from the shop PC (third-party schema; used locally only)
+00_all_columns.csv

@@ -489,6 +489,7 @@ const ONLINE_PATHS: &[&str] = &[
     "/v1/tasks",
     "/v1/customers",
     "/v1/integrations",
+    "/v1/history/sales",
 ];
 
 #[tauri::command]
