@@ -7,6 +7,8 @@ Real-time, offline-first shop management for retailers who sell on cash, credit 
 - **Customer app** (Flutter/PWA): statements, schedules, order placement.
 - **Backend** (Rust + PostgreSQL): multi-tenant API, sync, WhatsApp Cloud API notifications.
 
+> Selling RetailOS to another shop? Start with the one-page overview in `docs/PITCH.md`.
+
 ## Status
 Phases 0–8 and the growth features are built and tested. What is done, partial or not built yet: [`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md). Current state for developers: [`CONTEXT.md`](CONTEXT.md).
 
