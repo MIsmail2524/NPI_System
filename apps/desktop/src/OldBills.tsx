@@ -38,7 +38,7 @@ export function OldBills({ customerId }: { customerId?: string }) {
     const path = customerId ? `/v1/customers/${customerId}/history` : `/v1/history/sales?q=${q}`;
     api
       .online<OldBill[]>("GET", path)
-      .then(setBills)
+      .then((r) => setBills(Array.isArray(r) ? r : []))
       .catch(() => {
         setBills([]);
         setError("Old bills need an internet connection.");

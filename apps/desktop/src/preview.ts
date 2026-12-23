@@ -155,6 +155,7 @@ export async function previewInvoke(cmd: string, args: Record<string, unknown> =
       }
       if (path === "/v1/reports/insights") return insights();
       if (path === "/v1/stock/movements") return [];
+      if (path === "/v1/history/sales" || path.endsWith("/history")) return [];
       return online[path] ?? {};
     }
     case "sales": {

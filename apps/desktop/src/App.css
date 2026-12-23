@@ -576,3 +576,21 @@ tbody tr:hover td { background: var(--hover); }
 .status-cancelled { background: var(--hover); color: var(--muted); }
 button.danger-text { color: var(--danger); }
 .key-once { font-family: ui-monospace, monospace; word-break: break-all; padding: 10px; border: 2px dashed var(--accent); border-radius: 10px; user-select: all; }
+
+/* ---------- Find anything (Ctrl+K) ---------- */
+.find-anything { display: inline-flex; align-items: center; gap: 8px; background: var(--hover); color: var(--fg); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; font-weight: 600; min-height: 36px; }
+.find-anything:hover { border-color: var(--accent); }
+.find-anything kbd { font-size: 0.75rem; }
+.palette-overlay { align-items: flex-start; padding-top: 12vh; }
+.palette { width: min(640px, 92vw); background: var(--surface); color: var(--fg); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.35); overflow: hidden; border: 1px solid var(--border); }
+.palette-input { width: 100%; border: 0; border-bottom: 1px solid var(--border); padding: 18px 20px; font-size: 1.1rem; background: transparent; color: var(--fg); outline: none; }
+.palette-list { list-style: none; margin: 0; padding: 6px; max-height: 52vh; overflow-y: auto; }
+.palette-list li { display: grid; grid-template-columns: 1fr; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+.palette-list li.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.palette-list li b { font-weight: 600; }
+.palette-list li small { color: var(--muted); }
+.palette-group { font-size: 0.72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 6px 0 4px; }
+.palette-empty { color: var(--muted); padding: 16px; cursor: default; }
+.palette-keys { margin: 0; padding: 10px 16px; border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .palette { animation: paletteIn .16s ease-out; } }
+@keyframes paletteIn { from { transform: translateY(-8px) scale(.98); opacity: 0; } }

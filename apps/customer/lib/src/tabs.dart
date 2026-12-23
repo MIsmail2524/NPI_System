@@ -131,77 +131,117 @@ enum _BillView { all, unpaid, old }
 
 class _BillsTabState extends State<BillsTab> {
   _BillView _view = _BillView.all;
+  String _query = '';
+  // Fetched once per view; typing a search only filters on the phone.
+  final Map<_BillView, Future<List<Bill>>> _cache = {};
+
+  bool _matches(Bill b) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return b.number.toLowerCase().contains(q) ||
+        b.lines.any((l) => l.description.toLowerCase().contains(q));
+  }
 
   @override
   Widget build(BuildContext context) {
     final view = _view;
     final unpaid = view == _BillView.unpaid;
-    return Loaded<Bill>(
-      key: ValueKey(view),
-      load: () => view == _BillView.old
+    final source = _cache.putIfAbsent(
+      view,
+      () => view == _BillView.old
           ? widget.api.oldBills()
           : widget.api.bills(unpaidOnly: unpaid),
-      empty: switch (view) {
-        _BillView.unpaid => 'Nothing owed on any bill.',
-        _BillView.old => 'No older bills.',
-        _BillView.all => 'No bills yet.',
-      },
-      header: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('All bills'),
-              selected: view == _BillView.all,
-              onSelected: (_) => setState(() => _view = _BillView.all),
+    );
+    // Search box and filters stay put above the list, so typing keeps focus.
+    final controls = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          TextField(
+            decoration: const InputDecoration(
+              labelText: 'Find a bill or item',
+              prefixIcon: Icon(Icons.search),
             ),
-            ChoiceChip(
-              label: const Text('Still owed'),
-              selected: unpaid,
-              onSelected: (_) => setState(() => _view = _BillView.unpaid),
+            textInputAction: TextInputAction.search,
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          ChoiceChip(
+            label: const Text('All bills'),
+            selected: view == _BillView.all,
+            onSelected: (_) => setState(() => _view = _BillView.all),
+          ),
+          ChoiceChip(
+            label: const Text('Still owed'),
+            selected: unpaid,
+            onSelected: (_) => setState(() => _view = _BillView.unpaid),
+          ),
+          ChoiceChip(
+            label: const Text('Older bills'),
+            selected: view == _BillView.old,
+            onSelected: (_) => setState(() => _view = _BillView.old),
+          ),
+          if (view == _BillView.old)
+            const Text(
+              'From the shop\'s old system. What you still owe is already in your balance.',
             ),
-            ChoiceChip(
-              label: const Text('Older bills'),
-              selected: view == _BillView.old,
-              onSelected: (_) => setState(() => _view = _BillView.old),
-            ),
-            if (view == _BillView.old)
-              const Text(
-                'From the shop\'s old system. What you still owe is already in your balance.',
-              ),
-          ],
-        ),
+        ],
       ),
-      item: (context, b) => Card(
-        child: ExpansionTile(
-          shape: const Border(),
-          title: Text('Bill ${b.number}'),
-          subtitle: Text('${shortDate(b.date)} · ${formatPaisa(b.total)}'),
-          trailing: b.old
-              ? null
-              : _OwedBadge(remaining: b.remaining, onAccount: b.onAccount),
-          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          children: [
-            for (final l in b.lines)
-              Row(
+    );
+    return Column(
+      children: [
+        controls,
+        Expanded(
+          child: Loaded<Bill>(
+            key: ValueKey(view),
+            load: () async => (await source).where(_matches).toList(),
+            empty: _query.trim().isNotEmpty
+                ? 'No bill matches "${_query.trim()}".'
+                : switch (view) {
+                    _BillView.unpaid => 'Nothing owed on any bill.',
+                    _BillView.old => 'No older bills.',
+                    _BillView.all => 'No bills yet.',
+                  },
+            item: (context, b) => Card(
+              child: ExpansionTile(
+                shape: const Border(),
+                title: Text('Bill ${b.number}'),
+                subtitle: Text(
+                  '${shortDate(b.date)} · ${formatPaisa(b.total)}',
+                ),
+                trailing: b.old
+                    ? null
+                    : _OwedBadge(
+                        remaining: b.remaining,
+                        onAccount: b.onAccount,
+                      ),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 children: [
-                  Expanded(
-                    child: Text('${l.quantity} ${l.unit}  ${l.description}'),
-                  ),
-                  Text(formatPaisa(l.amount)),
+                  for (final l in b.lines)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${l.quantity} ${l.unit}  ${l.description}',
+                          ),
+                        ),
+                        Text(formatPaisa(l.amount)),
+                      ],
+                    ),
+                  const Divider(),
+                  if (b.discount > 0) _Sum('Discount', -b.discount),
+                  _Sum('Total', b.total, bold: true),
+                  if (b.paidAtSale > 0) _Sum('Paid at the shop', b.paidAtSale),
+                  if (b.onAccount > 0) _Sum('On your account', b.onAccount),
+                  if (b.onAccount > 0 && !b.old)
+                    _Sum('Still owed', b.remaining, bold: true),
                 ],
               ),
-            const Divider(),
-            if (b.discount > 0) _Sum('Discount', -b.discount),
-            _Sum('Total', b.total, bold: true),
-            if (b.paidAtSale > 0) _Sum('Paid at the shop', b.paidAtSale),
-            if (b.onAccount > 0) _Sum('On your account', b.onAccount),
-            if (b.onAccount > 0 && !b.old)
-              _Sum('Still owed', b.remaining, bold: true),
-          ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }

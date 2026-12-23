@@ -275,10 +275,21 @@ class _Account extends StatelessWidget {
                         ? 'Advance with the shop'
                         : 'Your account',
                   ),
-                  Text(
-                    s.balance == 0 ? 'All clear' : formatPaisa(s.balance.abs()),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  // The amount counts up once when the account opens.
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: s.balance.abs().toDouble()),
+                    duration: MediaQuery.of(context).disableAnimations
+                        ? Duration.zero
+                        : const Duration(milliseconds: 700),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, v, _) => Text(
+                      s.balance == 0 ? 'All clear' : formatPaisa(v.round()),
+                      semanticsLabel: s.balance == 0
+                          ? 'All clear'
+                          : formatPaisa(s.balance.abs()),
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),

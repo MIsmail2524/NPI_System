@@ -59,8 +59,8 @@ function fromProduct(p: Product): Draft {
   };
 }
 
-export function Products({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
-  const [query, setQuery] = useState("");
+export function Products({ refreshKey, onChanged, initialQuery }: { refreshKey: number; onChanged: () => void; initialQuery?: string }) {
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [category, setCategory] = useState("");
   const [categories, setCategories] = useState<string[]>([]);
   const [rows, setRows] = useState<Product[]>([]);
