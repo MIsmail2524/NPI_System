@@ -147,6 +147,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 pc  Door hinge'), findsOneWidget);
 
+    // Search filters the bills on the phone.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Find a bill or item'),
+      'zzz',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bill D01-000002'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Find a bill or item'),
+      'hinge',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bill D01-000002'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Find a bill or item'),
+      '',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Older bills'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Older bills'));
     await tester.pumpAndSettle();
     expect(find.text('Bill 5001'), findsOneWidget);
