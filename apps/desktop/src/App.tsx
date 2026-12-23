@@ -38,7 +38,7 @@ function App() {
   const [help, setHelp] = useState(false);
   const [palette, setPalette] = useState(false);
   // What the palette asked a screen to open (a customer, or a product search).
-  const [focus, setFocus] = useState<{ customer?: string; product?: string; n: number }>({ n: 0 });
+  const [focus, setFocus] = useState<{ customer?: string; product?: string; day?: string; n: number }>({ n: 0 });
   const mainRef = useRef<HTMLElement>(null);
   const userMenu = useClosingMenu();
 
@@ -110,9 +110,22 @@ function App() {
         go(target);
       }
     };
+    // Any screen can open a customer or a day's report (see table.tsx).
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<{ customer?: string; day?: string }>).detail;
+      if (d.customer) {
+        setFocus((f) => ({ customer: d.customer, n: f.n + 1 }));
+        go("customers");
+      } else if (d.day) {
+        setFocus((f) => ({ day: d.day, n: f.n + 1 }));
+        go("reports");
+      }
+    };
     window.addEventListener("keydown", onKey);
+    window.addEventListener("retailos:open", onOpen);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("retailos:open", onOpen);
       unlisten.forEach((p) => p.then((f) => f()));
     };
   }, [session, refresh, syncNow, go]);
@@ -226,7 +239,7 @@ function App() {
           {screen === "stock" && <Stock refreshKey={refreshKey} onChanged={refresh} />}
           {screen === "purchases" && <Purchases onChanged={refresh} />}
           {screen === "money" && <Operations onChanged={refresh} />}
-          {screen === "reports" && <Reports refreshKey={refreshKey} />}
+          {screen === "reports" && <Reports key={`r${focus.n}`} refreshKey={refreshKey} initialDate={focus.day} />}
           {screen === "insights" && <Insights refreshKey={refreshKey} />}
           {screen === "marketing" && <Marketing refreshKey={refreshKey} />}
           {screen === "staff" && <Staff />}

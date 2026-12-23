@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, Order, OrderStatus } from "./api";
 import { Confirm, FormDialog } from "./fields";
 import { formatPhone } from "./money";
+import { CustomerLink } from "./table";
 import { friendly, useToast } from "./toast";
 
 type View = "active" | "delivered" | "fulfilled" | "cancelled";
@@ -117,7 +118,7 @@ export function Orders({ refreshKey }: { refreshKey: number }) {
         return (
           <article key={o.id} className="card">
             <h2>
-              Order #{o.number} — {o.customer_name}{" "}
+              Order #{o.number} — <CustomerLink id={o.customer_id}>{o.customer_name}</CustomerLink>{" "}
               <span className={`badge status-${o.status}`}>{STATUS_LABEL[o.status]}</span>
             </h2>
             <p className="hint">

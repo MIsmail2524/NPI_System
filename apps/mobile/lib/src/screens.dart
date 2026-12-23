@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
@@ -567,6 +568,42 @@ const _reasons = {
   'promise': 'Promised today',
 };
 
+enum TodayFilter { all, late, notDone }
+
+enum TodaySort { amount, late, area }
+
+/// Rows to show for a filter and order; done rows go to the bottom.
+List<Map<String, Object?>> arrangeToday(
+  List<Map<String, Object?>> rows,
+  Map<String, ({int paid, bool visited})> done,
+  TodayFilter filter,
+  TodaySort sort,
+) {
+  bool isDone(Map<String, Object?> r) =>
+      done[r['customer_id']]?.visited ?? false;
+  final list = rows.where((r) {
+    return switch (filter) {
+      TodayFilter.all => true,
+      TodayFilter.late => (r['days_late'] as int) > 0,
+      TodayFilter.notDone => !isDone(r),
+    };
+  }).toList();
+  int by(Map<String, Object?> a, Map<String, Object?> b) => switch (sort) {
+    TodaySort.amount => (b['amount_due'] as int).compareTo(
+      a['amount_due'] as int,
+    ),
+    TodaySort.late => (b['days_late'] as int).compareTo(a['days_late'] as int),
+    TodaySort.area => ((a['area'] as String?) ?? '~').compareTo(
+      (b['area'] as String?) ?? '~',
+    ),
+  };
+  list.sort((a, b) {
+    final d = (isDone(a) ? 1 : 0) - (isDone(b) ? 1 : 0);
+    return d != 0 ? d : by(a, b);
+  });
+  return list;
+}
+
 /// Today's collection list for the agent's route.
 class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key, required this.recovery});
@@ -578,7 +615,10 @@ class TodayScreen extends StatefulWidget {
 
 class _TodayScreenState extends State<TodayScreen> {
   List<Map<String, Object?>>? _rows;
+  Map<String, ({int paid, bool visited})> _done = {};
   String? _error;
+  TodayFilter _filter = TodayFilter.all;
+  TodaySort _sort = TodaySort.amount;
 
   @override
   void initState() {
@@ -586,93 +626,311 @@ class _TodayScreenState extends State<TodayScreen> {
     _load();
   }
 
-  void _load() {
-    widget.recovery.today().then(
-      (rows) => setState(() {
+  Future<void> _activity() async {
+    final now = DateTime.now();
+    final since = DateTime(now.year, now.month, now.day).toUtc();
+    final done = await widget.recovery.store.activitySince(
+      since.toIso8601String(),
+    );
+    if (mounted) setState(() => _done = done);
+  }
+
+  Future<void> _load() async {
+    try {
+      final rows = await widget.recovery.today();
+      if (!mounted) return;
+      setState(() {
         _rows = rows;
         _error = null;
-      }),
-      onError: (Object e) => setState(() => _error = _friendly(e)),
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = _friendly(e));
+    }
+    await _activity();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      await widget.recovery.sync();
+    } catch (_) {
+      // Offline: the list below is still today's, from this phone.
+    }
+    await _load();
+  }
+
+  Future<void> _collect(Map<String, Object?> r) async {
+    final id = r['customer_id'] as String;
+    final c = await widget.recovery.store.customer(id);
+    if (!mounted) return;
+    final result = await showModalBottomSheet<(int, bool)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => CollectSheet(balance: c?.balance ?? r['balance'] as int),
     );
+    if (result == null) return;
+    final (amount, bank) = result;
+    await widget.recovery.collectPayment(id, amount, bank: bank);
+    HapticFeedback.mediumImpact();
+    _snack('Saved ${formatPaisa(amount)} from ${r['name']}.');
+    await _activity();
+  }
+
+  Future<void> _notHome(Map<String, Object?> r) async {
+    await widget.recovery.recordVisit(
+      r['customer_id'] as String,
+      VisitOutcome.notHome,
+    );
+    HapticFeedback.selectionClick();
+    _snack('${r['name']}: not home, saved.');
+    await _activity();
+  }
+
+  void _snack(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  Future<void> _open(Map<String, Object?> r) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CustomerScreen(
+          recovery: widget.recovery,
+          customerId: r['customer_id'] as String,
+        ),
+      ),
+    );
+    await _activity();
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
-    final total =
-        rows?.fold<int>(0, (s, r) => s + (r['amount_due'] as int)) ?? 0;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Today'),
-        actions: [DisplayButton(store: widget.recovery.store)],
+        actions: [
+          PopupMenuButton<TodaySort>(
+            tooltip: 'Order',
+            icon: const Icon(Icons.sort),
+            initialValue: _sort,
+            onSelected: (v) => setState(() => _sort = v),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: TodaySort.amount,
+                child: Text('Most due first'),
+              ),
+              PopupMenuItem(
+                value: TodaySort.late,
+                child: Text('Most late first'),
+              ),
+              PopupMenuItem(value: TodaySort.area, child: Text('By area')),
+            ],
+          ),
+          DisplayButton(store: widget.recovery.store),
+        ],
       ),
-      body: _error != null
-          ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!))
+      body: _error != null && rows == null
+          ? ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(_error!),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _refresh,
+                  child: const Text('Try again'),
+                ),
+              ],
+            )
           : rows == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
+          : RefreshIndicator(onRefresh: _refresh, child: _list(rows, scheme)),
+    );
+  }
+
+  Widget _list(List<Map<String, Object?>> rows, ColorScheme scheme) {
+    final total = rows.fold<int>(0, (s, r) => s + (r['amount_due'] as int));
+    final collected = rows.fold<int>(
+      0,
+      (s, r) => s + (_done[r['customer_id']]?.paid ?? 0),
+    );
+    final visited = rows
+        .where((r) => _done[r['customer_id']]?.visited ?? false)
+        .length;
+    final shown = arrangeToday(rows, _done, _filter, _sort);
+    final late = rows.where((r) => (r['days_late'] as int) > 0).length;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        Card(
+          margin: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ListTile(
-                  title: Text('${rows.length} to visit'),
-                  trailing: Text(formatPaisa(total)),
+                Text(
+                  '${formatPaisa(collected)} collected',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                for (final r in rows)
-                  Card(
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    child: ListTile(
-                      leading: Initials(name: r['name'] as String),
-                      title: Text(
-                        r['name'] as String,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        [
-                          _reasons[r['reason']] ?? '${r['reason']}',
-                          if (r['area'] != null) r['area'] as String,
-                          if ((r['days_late'] as int) > 0)
-                            '${r['days_late']} days late',
-                        ].join(' · '),
-                      ),
-                      trailing: AmountPill(
-                        paisa: r['amount_due'] as int,
-                        late: (r['days_late'] as int) > 0,
-                      ),
-                      onTap: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => CustomerScreen(
-                              recovery: widget.recovery,
-                              customerId: r['customer_id'] as String,
-                            ),
-                          ),
-                        );
-                        _load();
-                      },
+                Text(
+                  'of ${formatPaisa(total)} due · $visited of ${rows.length} visited',
+                ),
+                const SizedBox(height: 10),
+                Semantics(
+                  label: '$visited of ${rows.length} visited',
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      minHeight: 10,
+                      value: rows.isEmpty ? 1 : visited / rows.length,
                     ),
                   ),
-                if (rows.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Column(
-                      children: [
-                        Icon(Icons.check_circle_outline, size: 56),
-                        SizedBox(height: 8),
-                        Text(
-                          'Nothing due today',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text('Pull down to refresh.'),
-                      ],
-                    ),
-                  ),
+                ),
               ],
             ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: Text('All ${rows.length}'),
+                selected: _filter == TodayFilter.all,
+                onSelected: (_) => setState(() => _filter = TodayFilter.all),
+              ),
+              ChoiceChip(
+                label: Text('Not done ${rows.length - visited}'),
+                selected: _filter == TodayFilter.notDone,
+                onSelected: (_) =>
+                    setState(() => _filter = TodayFilter.notDone),
+              ),
+              ChoiceChip(
+                label: Text('Late $late'),
+                selected: _filter == TodayFilter.late,
+                onSelected: (_) => setState(() => _filter = TodayFilter.late),
+              ),
+            ],
+          ),
+        ),
+        if (rows.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text('Swipe right to collect · swipe left if not home'),
+          ),
+        for (final r in shown) _row(r, scheme),
+        if (rows.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Column(
+              children: [
+                Icon(Icons.check_circle_outline, size: 56),
+                SizedBox(height: 8),
+                Text(
+                  'Nothing due today',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                ),
+                Text('Pull down to refresh.'),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _row(Map<String, Object?> r, ColorScheme scheme) {
+    final activity = _done[r['customer_id']];
+    final isDone = activity?.visited ?? false;
+    Widget swipeBg(
+      Color bg,
+      Color fg,
+      IconData icon,
+      String label,
+      Alignment align,
+    ) => Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      alignment: align,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: fg),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(color: fg, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+    return Dismissible(
+      key: ValueKey('today-${r['customer_id']}-${r['reason']}'),
+      background: swipeBg(
+        scheme.primary,
+        scheme.onPrimary,
+        Icons.payments,
+        'Collect',
+        Alignment.centerLeft,
+      ),
+      secondaryBackground: swipeBg(
+        scheme.surfaceContainerHighest,
+        scheme.onSurface,
+        Icons.door_front_door_outlined,
+        'Not home',
+        Alignment.centerRight,
+      ),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          await _collect(r);
+        } else {
+          await _notHome(r);
+        }
+        return false; // the row stays; it is marked done instead
+      },
+      child: Opacity(
+        opacity: isDone ? 0.6 : 1,
+        child: Card(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          child: ListTile(
+            leading: isDone
+                ? CircleAvatar(
+                    backgroundColor: scheme.primaryContainer,
+                    child: Icon(Icons.check, color: scheme.onPrimaryContainer),
+                  )
+                : Initials(name: r['name'] as String),
+            title: Text(
+              r['name'] as String,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(
+              [
+                if (isDone)
+                  (activity!.paid > 0
+                      ? 'Collected ${formatPaisa(activity.paid)}'
+                      : 'Visited'),
+                _reasons[r['reason']] ?? '${r['reason']}',
+                if (r['area'] != null) r['area'] as String,
+                if ((r['days_late'] as int) > 0) '${r['days_late']} days late',
+              ].join(' · '),
+            ),
+            trailing: AmountPill(
+              paisa: r['amount_due'] as int,
+              late: (r['days_late'] as int) > 0,
+            ),
+            onTap: () => _open(r),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -147,6 +147,27 @@ class Store {
         .toList();
   }
 
+  /// Payments and visits per customer since [sinceIso] (UTC): what the agent
+  /// already did today. Amounts in paisa.
+  Future<Map<String, ({int paid, bool visited})>> activitySince(
+    String sinceIso,
+  ) async {
+    final rows = await db.rawQuery(
+      "SELECT customer_id, kind, delta FROM events "
+      "WHERE occurred_at >= ? AND kind IN ('payment', 'visit') AND customer_id IS NOT NULL",
+      [sinceIso],
+    );
+    final out = <String, ({int paid, bool visited})>{};
+    for (final r in rows) {
+      final id = r['customer_id'] as String;
+      final prev = out[id] ?? (paid: 0, visited: false);
+      out[id] = r['kind'] == 'payment'
+          ? (paid: prev.paid - (r['delta'] as int), visited: true)
+          : (paid: prev.paid, visited: true);
+    }
+    return out;
+  }
+
   Future<int> pendingCount() async =>
       Sqflite.firstIntValue(
         await db.rawQuery(

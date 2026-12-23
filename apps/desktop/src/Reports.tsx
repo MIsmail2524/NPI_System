@@ -1,9 +1,18 @@
 import { useEffect, useState } from "react";
 import { api, Dashboard, DayReport, Promise_ } from "./api";
 import { formatPaisa } from "./money";
+import { CustomerLink, useSort } from "./table";
 
-export function Reports({ refreshKey }: { refreshKey: number }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+const today = () => new Date().toISOString().slice(0, 10);
+/** "2027-01-15" moved by n days. */
+export function shiftDay(date: string, n: number): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export function Reports({ refreshKey, initialDate }: { refreshKey: number; initialDate?: string }) {
+  const [date, setDate] = useState(initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : today());
   const [day, setDay] = useState<DayReport | null>(null);
   const [dash, setDash] = useState<Dashboard | null>(null);
   const [promises, setPromises] = useState<Promise_[]>([]);
@@ -15,6 +24,30 @@ export function Reports({ refreshKey }: { refreshKey: number }) {
     api.dashboard().then(setDash).catch(() => setDash(null));
     api.promises().then(setPromises).catch(() => setPromises([]));
   }, [date, refreshKey]);
+
+  // Alt + ← / → steps through days.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setDate((d) => shiftDay(d, -1));
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setDate((d) => (d < today() ? shiftDay(d, 1) : d));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const promiseSort = useSort(promises, {
+    customer: (p) => p.customer_name,
+    date: (p) => p.promise_date,
+    promised: (p) => p.promise_amount,
+    paid: (p) => p.paid_since,
+    status: (p) => p.status,
+  });
 
   const t = day?.totals;
   return (
@@ -41,9 +74,22 @@ export function Reports({ refreshKey }: { refreshKey: number }) {
       )}
       <div className="card">
         <h2>
-          Day report{" "}
-          <input type="date" aria-label="Report date" value={date} onChange={(e) => setDate(e.target.value)} />
+          Day report
         </h2>
+        <div className="day-nav" role="group" aria-label="Choose day">
+          <button type="button" className="secondary" onClick={() => setDate((d) => shiftDay(d, -1))} title="Day before (Alt + ←)">
+            ‹ Day before
+          </button>
+          <input type="date" aria-label="Report date" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <button type="button" className="secondary" disabled={date >= today()} onClick={() => setDate((d) => shiftDay(d, 1))} title="Next day (Alt + →)">
+            Next day ›
+          </button>
+          {date !== today() && (
+            <button type="button" className="secondary" onClick={() => setDate(today())}>
+              Today
+            </button>
+          )}
+        </div>
         {t && (
           <table>
             <tbody>
@@ -70,17 +116,19 @@ export function Reports({ refreshKey }: { refreshKey: number }) {
         <table>
           <thead>
             <tr>
-              <th>Customer</th>
-              <th>Date</th>
-              <th className="num">Promised</th>
-              <th className="num">Paid since</th>
-              <th>Status</th>
+              {promiseSort.th("customer", "Customer")}
+              {promiseSort.th("date", "Date")}
+              {promiseSort.th("promised", "Promised", "num")}
+              {promiseSort.th("paid", "Paid since", "num")}
+              {promiseSort.th("status", "Status")}
             </tr>
           </thead>
           <tbody>
-            {promises.map((p) => (
+            {promiseSort.sorted.map((p) => (
               <tr key={p.visit_id}>
-                <td>{p.customer_name}</td>
+                <td>
+                  <CustomerLink id={p.customer_id}>{p.customer_name}</CustomerLink>
+                </td>
                 <td>{p.promise_date}</td>
                 <td className="num">{p.promise_amount === null ? "—" : formatPaisa(p.promise_amount)}</td>
                 <td className="num">{formatPaisa(p.paid_since)}</td>

@@ -1,4 +1,5 @@
 import { OldBills } from "./OldBills";
+import { CustomerLink } from "./table";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, SaleRow } from "./api";
 import { checkPayment } from "./billMath";
@@ -78,7 +79,15 @@ export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged
                   {r.number}
                   {!r.synced && <small className="hint">waiting to sync</small>}
                 </td>
-                <td>{r.customer_name ?? (r.walk_in_name ? `${r.walk_in_name} (walk-in)` : "Walk-in")}</td>
+                <td>
+                  {r.customer_id && r.customer_name ? (
+                    <CustomerLink id={r.customer_id}>{r.customer_name}</CustomerLink>
+                  ) : r.walk_in_name ? (
+                    `${r.walk_in_name} (walk-in)`
+                  ) : (
+                    "Walk-in"
+                  )}
+                </td>
                 <td className="num">{formatPaisa(r.total)}</td>
                 <td className="num">{formatPaisa(r.paid_at_sale)}</td>
                 <td className="num">
