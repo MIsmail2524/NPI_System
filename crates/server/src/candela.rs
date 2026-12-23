@@ -1074,8 +1074,9 @@ fn plan(dir: &Path, shop: Uuid, report: &mut CandelaReport) -> Result<Plan, Admi
             };
             if !whole {
                 report.warnings.push(format!(
-                    "tblShopProductInventory line {line}: quantity {} rounded down to whole pieces",
-                    milli as f64 / 1000.0
+                    "tblShopProductInventory line {line}: quantity {}.{:03} rounded down to whole pieces",
+                    milli / 1_000,
+                    (milli % 1_000).abs()
                 ));
             }
             *totals.entry(product).or_default() += milli / 1_000;
