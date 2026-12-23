@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { OldBills } from "./OldBills";
 import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
 import { checkPayment } from "./billMath";
 import { Avatar, BalanceBadge, EmptyState, Field, MoneyInput } from "./fields";
@@ -331,6 +332,10 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
       <details className="more">
         <summary>Recovery schedule and WhatsApp offers</summary>
         <RecoverySchedule id={id} />
+      </details>
+      <details className="more">
+        <summary>Old bills (from Candela)</summary>
+        <OldBills customerId={id} />
       </details>
       <h3>Statement</h3>
       <table>

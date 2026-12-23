@@ -1,3 +1,4 @@
+import { OldBills } from "./OldBills";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, SaleRow } from "./api";
 import { checkPayment } from "./billMath";
@@ -118,6 +119,10 @@ export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged
           </tbody>
         </table>
       </div>
+      <details className="card more">
+        <summary>Old bills (from Candela)</summary>
+        <OldBills />
+      </details>
       {paying && (
         <PaymentDialog
           sale={paying}
