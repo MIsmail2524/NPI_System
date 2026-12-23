@@ -127,16 +127,25 @@ class BillsTab extends StatefulWidget {
   State<BillsTab> createState() => _BillsTabState();
 }
 
+enum _BillView { all, unpaid, old }
+
 class _BillsTabState extends State<BillsTab> {
-  bool _unpaid = false;
+  _BillView _view = _BillView.all;
 
   @override
   Widget build(BuildContext context) {
-    final unpaid = _unpaid;
+    final view = _view;
+    final unpaid = view == _BillView.unpaid;
     return Loaded<Bill>(
-      key: ValueKey(unpaid),
-      load: () => widget.api.bills(unpaidOnly: unpaid),
-      empty: unpaid ? 'Nothing owed on any bill.' : 'No bills yet.',
+      key: ValueKey(view),
+      load: () => view == _BillView.old
+          ? widget.api.oldBills()
+          : widget.api.bills(unpaidOnly: unpaid),
+      empty: switch (view) {
+        _BillView.unpaid => 'Nothing owed on any bill.',
+        _BillView.old => 'No older bills.',
+        _BillView.all => 'No bills yet.',
+      },
       header: Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Wrap(
@@ -144,14 +153,23 @@ class _BillsTabState extends State<BillsTab> {
           children: [
             ChoiceChip(
               label: const Text('All bills'),
-              selected: !unpaid,
-              onSelected: (_) => setState(() => _unpaid = false),
+              selected: view == _BillView.all,
+              onSelected: (_) => setState(() => _view = _BillView.all),
             ),
             ChoiceChip(
               label: const Text('Still owed'),
               selected: unpaid,
-              onSelected: (_) => setState(() => _unpaid = true),
+              onSelected: (_) => setState(() => _view = _BillView.unpaid),
             ),
+            ChoiceChip(
+              label: const Text('Older bills'),
+              selected: view == _BillView.old,
+              onSelected: (_) => setState(() => _view = _BillView.old),
+            ),
+            if (view == _BillView.old)
+              const Text(
+                'From the shop\'s old system. What you still owe is already in your balance.',
+              ),
           ],
         ),
       ),
@@ -160,7 +178,9 @@ class _BillsTabState extends State<BillsTab> {
           shape: const Border(),
           title: Text('Bill ${b.number}'),
           subtitle: Text('${shortDate(b.date)} · ${formatPaisa(b.total)}'),
-          trailing: _OwedBadge(remaining: b.remaining, onAccount: b.onAccount),
+          trailing: b.old
+              ? null
+              : _OwedBadge(remaining: b.remaining, onAccount: b.onAccount),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [
             for (final l in b.lines)
@@ -177,7 +197,8 @@ class _BillsTabState extends State<BillsTab> {
             _Sum('Total', b.total, bold: true),
             if (b.paidAtSale > 0) _Sum('Paid at the shop', b.paidAtSale),
             if (b.onAccount > 0) _Sum('On your account', b.onAccount),
-            if (b.onAccount > 0) _Sum('Still owed', b.remaining, bold: true),
+            if (b.onAccount > 0 && !b.old)
+              _Sum('Still owed', b.remaining, bold: true),
           ],
         ),
       ),

@@ -43,6 +43,26 @@ import 'package:retailos_customer/src/tabs.dart';
           ],
         },
       ],
+      '/v1/customer/history' => [
+        {
+          'id': 'h1',
+          'invoice_no': '5001',
+          'sold_at': '2024-05-10T08:45:00Z',
+          'net': 29000,
+          'discount': 1000,
+          'cash': 9000,
+          'card': 0,
+          'credit': 20000,
+          'lines': [
+            {
+              'description': 'Wire 1.5 mm',
+              'quantity_milli': 1500,
+              'unit_price': 1000,
+              'amount': 1500,
+            },
+          ],
+        },
+      ],
       '/v1/customer/payments' => [
         {
           'id': 'p1',
@@ -100,6 +120,12 @@ import 'package:retailos_customer/src/tabs.dart';
 }
 
 void main() {
+  test('old quantities read plainly', () {
+    expect(milliText(12000), '12');
+    expect(milliText(1500), '1.5');
+    expect(milliText(250), '0.25');
+  });
+
   test('dates read like 15 Jan 2027', () {
     expect(shortDate('2027-01-15T10:00:00Z'), '15 Jan 2027');
     expect(shortDate('2027-12-01'), '1 Dec 2027');
@@ -120,6 +146,14 @@ void main() {
     await tester.tap(find.text('Bill D01-000002'));
     await tester.pumpAndSettle();
     expect(find.text('2 pc  Door hinge'), findsOneWidget);
+
+    await tester.tap(find.text('Older bills'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bill 5001'), findsOneWidget);
+    expect(find.textContaining('Owed'), findsNothing);
+    await tester.tap(find.text('Bill 5001'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.5 pc  Wire 1.5 mm'), findsOneWidget);
 
     await tester.tap(find.text('Payments').last);
     await tester.pumpAndSettle();
