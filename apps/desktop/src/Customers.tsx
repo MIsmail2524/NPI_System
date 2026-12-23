@@ -20,10 +20,10 @@ const KIND_LABEL: Record<string, string> = {
   installment_payment: "Installment payment",
 };
 
-export function Customers({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
+export function Customers({ refreshKey, onChanged, openId }: { refreshKey: number; onChanged: () => void; openId?: string }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<Customer[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(openId ?? null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

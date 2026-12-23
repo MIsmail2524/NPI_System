@@ -13,6 +13,7 @@ import { Login } from "./Login";
 import { Marketing } from "./Marketing";
 import { Messages } from "./Messages";
 import { allItems, HOME, menuFor, Screen, screenForKey } from "./nav";
+import { Palette, PaletteChoice } from "./Palette";
 import { Operations } from "./Operations";
 import { Orders } from "./Orders";
 import { Products } from "./Products";
@@ -35,6 +36,9 @@ function App() {
   const [rejected, setRejected] = useState<Rejected[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const [help, setHelp] = useState(false);
+  const [palette, setPalette] = useState(false);
+  // What the palette asked a screen to open (a customer, or a product search).
+  const [focus, setFocus] = useState<{ customer?: string; product?: string; n: number }>({ n: 0 });
   const mainRef = useRef<HTMLElement>(null);
   const userMenu = useClosingMenu();
 
@@ -81,12 +85,20 @@ function App() {
         ]
       : [];
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((p) => !p);
+        return;
+      }
       if (e.key === "F1") {
         e.preventDefault();
         setHelp((h) => !h);
         return;
       }
-      if (e.key === "Escape") setHelp(false);
+      if (e.key === "Escape") {
+        setHelp(false);
+        setPalette(false);
+      }
       if (e.key === "F5") {
         e.preventDefault();
         void syncNow();
@@ -147,6 +159,9 @@ function App() {
             {current.id !== "home" && <p className="page-hint">{current.hint}</p>}
           </div>
           <div className="topbar-right">
+            <button type="button" className="find-anything" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
+              🔍 Find anything <kbd>Ctrl K</kbd>
+            </button>
             <button className={`sync-pill ${syncKind}`} onClick={() => void syncNow()} title="Sync now (F5)">
               <span className="dot" aria-hidden="true" />
               <span role="status">{syncText}</span>
@@ -205,9 +220,9 @@ function App() {
           {screen === "sales" && <Sales refreshKey={refreshKey} onChanged={refresh} />}
           {screen === "addRecovery" && <AddRecovery onChanged={refresh} />}
           {screen === "orders" && <Orders refreshKey={refreshKey} />}
-          {screen === "customers" && <Customers refreshKey={refreshKey} onChanged={refresh} />}
+          {screen === "customers" && <Customers key={`c${focus.n}`} refreshKey={refreshKey} onChanged={refresh} openId={focus.customer} />}
           {screen === "recovery" && <Recovery refreshKey={refreshKey} />}
-          {screen === "products" && <Products refreshKey={refreshKey} onChanged={refresh} />}
+          {screen === "products" && <Products key={`p${focus.n}`} refreshKey={refreshKey} onChanged={refresh} initialQuery={focus.product} />}
           {screen === "stock" && <Stock refreshKey={refreshKey} onChanged={refresh} />}
           {screen === "purchases" && <Purchases onChanged={refresh} />}
           {screen === "money" && <Operations onChanged={refresh} />}
@@ -220,6 +235,24 @@ function App() {
         </main>
       </div>
 
+      {palette && (
+        <Palette
+          items={allItems(session.role)}
+          onClose={() => setPalette(false)}
+          onChoose={(c: PaletteChoice) => {
+            setPalette(false);
+            if (c.kind === "screen") go(c.screen);
+            else if (c.kind === "sync") void syncNow();
+            else if (c.kind === "customer") {
+              setFocus((f) => ({ customer: c.id, n: f.n + 1 }));
+              go("customers");
+            } else {
+              setFocus((f) => ({ product: c.query, n: f.n + 1 }));
+              go("products");
+            }
+          }}
+        />
+      )}
       {help && <KeysHelp role={session.role} onClose={() => setHelp(false)} />}
     </div>
   );
@@ -275,6 +308,12 @@ function KeysHelp({ role, onClose }: { role: string; onClose: () => void }) {
                 <kbd>F5</kbd>
               </td>
               <td>Sync now</td>
+            </tr>
+            <tr>
+              <td>
+                <kbd>Ctrl</kbd> + <kbd>K</kbd>
+              </td>
+              <td>Find anything: a screen, customer, phone or product</td>
             </tr>
             <tr>
               <td>
