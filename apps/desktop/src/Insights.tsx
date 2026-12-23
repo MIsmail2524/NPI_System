@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, CustomerFigure, Insights as InsightsData, ProductSales } from "./api";
+import { CustomerLink, openDay, useSort } from "./table";
 import { formatPaisa, formatPhone } from "./money";
 
 /** What sells, what does not, who buys, who owes and who stopped coming. */
@@ -47,9 +48,19 @@ export function Insights({ refreshKey }: { refreshKey: number }) {
             {data.sales_by_day.length > 0 && (
               <div className="bars" aria-label="Sales by day">
                 {data.sales_by_day.map((d) => (
-                  <div key={d.date} title={`${d.date}: ${formatPaisa(d.amount)}, ${d.bills} bills`}>
+                  <button
+                    type="button"
+                    key={d.date}
+                    className="bar-btn"
+                    title={`${d.date}: ${formatPaisa(d.amount)}, ${d.bills} bills · click for the day report`}
+                    aria-label={`${d.date}: ${formatPaisa(d.amount)}, ${d.bills} bills. Open the day report.`}
+                    onClick={() => openDay(d.date)}
+                  >
                     <span style={{ height: `${Math.max(2, (d.amount / best) * 100)}%` }} />
-                  </div>
+                    <em className="bar-tip" aria-hidden="true">
+                      {formatPaisa(d.amount)}
+                    </em>
+                  </button>
                 ))}
               </div>
             )}
@@ -112,20 +123,26 @@ export function Tile({ label, value, sub }: { label: string; value: string; sub?
 }
 
 function Products({ title, rows, empty, idle }: { title: string; rows: ProductSales[]; empty: string; idle?: boolean }) {
+  const { sorted, th } = useSort(rows, {
+    item: (p) => p.name,
+    sold: (p) => p.quantity,
+    amount: (p) => p.amount,
+    stock: (p) => p.stock,
+  });
   return (
     <div className="card">
       <h2>{title}</h2>
       <table>
         <thead>
           <tr>
-            <th>Item</th>
-            {!idle && <th>Sold</th>}
-            {!idle && <th>Amount</th>}
-            <th>In stock</th>
+            {th("item", "Item")}
+            {!idle && th("sold", "Sold")}
+            {!idle && th("amount", "Amount")}
+            {th("stock", "In stock")}
           </tr>
         </thead>
         <tbody>
-          {rows.map((p) => (
+          {sorted.map((p) => (
             <tr key={p.product_id}>
               <td>
                 {p.name} {p.category && <small>{p.category}</small>}
@@ -149,23 +166,29 @@ function Products({ title, rows, empty, idle }: { title: string; rows: ProductSa
 }
 
 function Customers({ title, rows, valueLabel, money }: { title: string; rows: CustomerFigure[]; valueLabel: string; money?: boolean }) {
+  const { sorted, th } = useSort(rows, {
+    name: (c) => c.name,
+    area: (c) => c.area,
+    value: (c) => c.value,
+    balance: (c) => c.balance,
+  });
   return (
     <div className="card wide">
       <h2>{title}</h2>
       <table>
         <thead>
           <tr>
-            <th>Customer</th>
-            <th>Area</th>
-            <th>{valueLabel}</th>
-            <th>Balance</th>
+            {th("name", "Customer")}
+            {th("area", "Area")}
+            {th("value", valueLabel)}
+            {th("balance", "Balance")}
           </tr>
         </thead>
         <tbody>
-          {rows.map((c) => (
+          {sorted.map((c) => (
             <tr key={c.customer_id}>
               <td>
-                {c.name} {c.phone && <small>{formatPhone(c.phone)}</small>}
+                <CustomerLink id={c.customer_id}>{c.name}</CustomerLink> {c.phone && <small>{formatPhone(c.phone)}</small>}
               </td>
               <td>{c.area ?? ""}</td>
               <td>{money ? formatPaisa(c.value) : c.value}</td>

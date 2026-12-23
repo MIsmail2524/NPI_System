@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, DueItem, RecoverySummary, StaffMember } from "./api";
 import { formatPaisa, formatPhone } from "./money";
+import { CustomerLink, useSort } from "./table";
 
 const REASONS: Record<DueItem["reason"], string> = {
   schedule: "Credit schedule",
@@ -57,6 +58,21 @@ export function Recovery({ refreshKey }: { refreshKey: number }) {
 
   const agentName = (id: string | null) => agents.find((a) => a.id === id)?.name ?? "Unassigned";
   const total = due.reduce((sum, d) => sum + d.amount_due, 0);
+  const [onlyLate, setOnlyLate] = useState(false);
+  const dueSort = useSort(
+    onlyLate ? due.filter((d) => d.days_late > 0) : due,
+    {
+      name: (d) => d.name,
+      area: (d) => d.area,
+      why: (d) => REASONS[d.reason],
+      due: (d) => d.amount_due,
+      late: (d) => d.days_late,
+      balance: (d) => d.balance,
+      agent: (d) => agentName(d.agent_id),
+    },
+    { key: "late", dir: "desc" },
+  );
+  const lateCount = due.filter((d) => d.days_late > 0).length;
 
   return (
     <section className="reports">
@@ -74,25 +90,30 @@ export function Recovery({ refreshKey }: { refreshKey: number }) {
           </select>
         </h2>
         <p>
-          {due.length} visits, {formatPaisa(total)} due.
+          {due.length} visits, {formatPaisa(total)} due.{" "}
+          {lateCount > 0 && (
+            <label className="check inline-check">
+              <input type="checkbox" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> Only late ({lateCount})
+            </label>
+          )}
         </p>
         <table>
           <thead>
             <tr>
-              <th>Customer</th>
-              <th>Area</th>
-              <th>Why</th>
-              <th>Due</th>
-              <th>Late</th>
-              <th>Balance</th>
-              <th>Agent</th>
+              {dueSort.th("name", "Customer")}
+              {dueSort.th("area", "Area")}
+              {dueSort.th("why", "Why")}
+              {dueSort.th("due", "Due")}
+              {dueSort.th("late", "Late")}
+              {dueSort.th("balance", "Balance")}
+              {dueSort.th("agent", "Agent")}
             </tr>
           </thead>
           <tbody>
-            {due.map((d) => (
+            {dueSort.sorted.map((d) => (
               <tr key={`${d.customer_id}-${d.reason}`}>
                 <td>
-                  {d.name}
+                  <CustomerLink id={d.customer_id}>{d.name}</CustomerLink>
                   {d.phone && <small> {formatPhone(d.phone)}</small>}
                 </td>
                 <td>{d.area ?? ""}</td>
