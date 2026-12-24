@@ -6,13 +6,15 @@ import { CrashScreen } from "./CrashScreen";
 import { ToastProvider } from "./toast";
 import { Splash } from "./ToolMotion";
 
-/** The app, with the tool opening scene played once on top while it starts. */
+/** The loading scene plays once when the app starts, then the app. */
 function Root() {
   const [intro, setIntro] = useState(true);
+  const [app, setApp] = useState(false);
+  // First the measuring tape; the camera flies into it and sign-in appears.
   return (
     <>
-      <App />
-      {intro && <Splash onDone={() => setIntro(false)} />}
+      {app && <App />}
+      {intro && <Splash onReveal={() => setApp(true)} onDone={() => setIntro(false)} />}
     </>
   );
 }
