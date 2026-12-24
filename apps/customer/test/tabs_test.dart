@@ -220,7 +220,14 @@ void main() {
     final line = (placed.single['lines'] as List).single as Map;
     expect(line['product_id'], 'h1');
     expect(line['quantity'], 2);
-    expect(find.textContaining('Order sent'), findsOneWidget);
+    // The snackbar explains what happens next; a short burst confirms it.
+    expect(
+      find.textContaining('WhatsApp message when it is confirmed'),
+      findsOneWidget,
+    );
+    expect(find.text('Order sent'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('Order sent'), findsNothing);
     expect(find.textContaining('Review order'), findsNothing);
   });
 

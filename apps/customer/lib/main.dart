@@ -4,6 +4,7 @@ import 'src/theme.dart';
 import 'src/api.dart';
 import 'src/screens.dart';
 import 'src/secure_tokens.dart';
+import 'src/tool_motion.dart';
 
 /// API address, set at build time: --dart-define=RETAILOS_API_URL=https://...
 const apiUrl = String.fromEnvironment(
@@ -30,7 +31,10 @@ class App extends StatelessWidget {
       title: title,
       theme: brandTheme(Brightness.light),
       darkTheme: brandTheme(Brightness.dark),
-      home: signedIn ? HomeScreen(api: api) : SignInScreen(api: api),
+      home: ToolSplash(
+        title: 'RetailOS',
+        child: signedIn ? HomeScreen(api: api) : SignInScreen(api: api),
+      ),
     );
   }
 }

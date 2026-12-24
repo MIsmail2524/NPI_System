@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'money.dart';
+import 'tool_motion.dart';
 import 'tabs.dart';
 
 String friendly(Object e) =>
@@ -240,7 +241,7 @@ class _Account extends StatelessWidget {
     if (s == null) {
       return Center(
         child: error == null
-            ? const CircularProgressIndicator()
+            ? const ToolLoader()
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
