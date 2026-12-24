@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 ### Added
+- Products, Staff and Settings: stock chips and sorting, profit and markup per unit with price-from-markup buttons, pack price, copy as new; staff role cards, password strength and easy password maker, device last seen; live receipt preview, ordered shop / godown list, discount slider and an unsaved-changes bar.
 - Desktop screens: day end counts notes and coins (Rs 5000 down to Rs 1) with short / extra shown as you type; stock register sorts, searches, totals in and out, quick dates and "Repeat last" movement; WhatsApp message log with status filters, search, plain message names and "Retry all failed"; campaign ideas with a WhatsApp-style preview and live reach count; purchases pay-now shortcuts with the amount still owed; "Copy for Excel" on registers and logs.
 - Opening scene in all three apps: a measuring-tape close-up, the camera flies into its centre, then a simple sign-in; wrench loaders and saved / order-sent bursts.
 - Find anything (Ctrl+K) on desktop: screens, customers, products, sync; sortable tables, customer links and day jumps across reports, recovery, insights, orders and sales; recovery app Today with filters, sorting, swipe to collect or mark not home, and pull to sync.
