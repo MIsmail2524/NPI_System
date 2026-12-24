@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { formatPaisa, formatPhone } from "./money";
+import { ToolSpinner } from "./ToolMotion";
 
 export type OldBill = {
   id: string;
@@ -65,7 +66,7 @@ export function OldBills({ customerId }: { customerId?: string }) {
         </form>
       )}
       {error && <p className="hint">{error}</p>}
-      {bills === null && <p className="hint">Loading old bills…</p>}
+      {bills === null && <ToolSpinner label="Loading old bills…" />}
       {bills?.length === 0 && !error && <p className="hint">No old bills{search ? " found" : ""}.</p>}
       {bills?.map((b) => (
         <details key={b.id} className="card">
