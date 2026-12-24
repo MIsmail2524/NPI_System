@@ -614,38 +614,34 @@ th[aria-sort="ascending"] .sort-mark, th[aria-sort="descending"] .sort-mark { co
 .day-nav input, .day-nav button { width: auto; flex: 0 0 auto; }
 
 /* ============================================================
-   Opening scene and tool spinner
+   Loading scene: measuring tape close-up, camera flies into the hole
    ============================================================ */
-.splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 6px;
-  background: radial-gradient(circle at 50% 40%, #1d3b34 0, #0f1716 60%, #0a0f0e 100%); color: #f2f2ef; transition: opacity .35s, transform .35s; }
-.splash.leaving { opacity: 0; transform: scale(1.03); }
-.splash-art { width: min(640px, 86vw); height: auto; overflow: visible; }
-.splash-art .sp-bolt, .splash-art .sp-screw { fill: #b9c2c8; stroke: #0f1716; stroke-width: 2; }
-.splash-art .sp-slot { fill: #0f1716; }
-.splash-art .sp-wrench, .splash-art .sp-driver rect, .splash-art .sp-hammer rect { fill: #3fa58a; }
-.splash-art .sp-ring { fill: none; stroke: #3fa58a; stroke-width: 9; stroke-dasharray: 110 28; }
-.splash-art .sp-hammer .sp-handle, .splash-art .sp-driver .sp-grip { fill: #f0b429; }
-.splash-art .sp-board { fill: #8a5a26; }
-.splash-art .sp-nail { fill: #c7cdd3; }
-.splash-art .sp-spark { fill: #ffe08a; opacity: 0; }
-.sp-wrench { transform-origin: 0 0; animation: spWrench 1.1s cubic-bezier(.5,0,.3,1) .1s both; }
-.sp-bolt { transform-box: fill-box; transform-origin: center; animation: spBolt 1.1s cubic-bezier(.5,0,.3,1) .1s both; }
-.sp-hammer { transform-origin: 74px -44px; animation: spHammer .9s cubic-bezier(.6,0,.4,1) .35s both; }
-.sp-nail { animation: spNail .9s cubic-bezier(.6,0,.4,1) .35s both; }
-.sp-spark { transform-box: fill-box; transform-origin: center; animation: spSpark .9s ease-out .35s both; }
-.sp-driver { animation: spDriver 1s cubic-bezier(.4,0,.2,1) .55s both; }
-.sp-screw, .sp-slot { transform-origin: 0 0; animation: spScrew 1s cubic-bezier(.4,0,.2,1) .55s both; }
-.splash-name { font-size: 2.6rem; font-weight: 800; letter-spacing: .02em; animation: spRise .6s cubic-bezier(.2,.8,.2,1) 1s both; }
-.splash-name span { color: #3fa58a; }
-.splash-sub { color: #9fb3ad; animation: spRise .6s cubic-bezier(.2,.8,.2,1) 1.15s both; }
-@keyframes spWrench { 0% { transform: rotate(-70deg); opacity: 0; } 20% { opacity: 1; } 50% { transform: rotate(20deg); } 65% { transform: rotate(-20deg); } 100% { transform: rotate(35deg); } }
-@keyframes spBolt { 0%, 20% { transform: rotate(0); } 50% { transform: rotate(60deg); } 65% { transform: rotate(60deg); } 100% { transform: rotate(120deg); } }
-@keyframes spHammer { 0% { transform: rotate(35deg); opacity: 0; } 20% { opacity: 1; } 55% { transform: rotate(40deg); } 70% { transform: rotate(-2deg); } 80% { transform: rotate(6deg); } 100% { transform: rotate(0); } }
-@keyframes spNail { 0%, 68% { transform: translateY(0); } 76%, 100% { transform: translateY(14px); } }
-@keyframes spSpark { 0%, 68% { opacity: 0; transform: scale(.3); } 74% { opacity: 1; transform: scale(1.4); } 100% { opacity: 0; transform: scale(2); } }
-@keyframes spDriver { 0% { transform: translateY(-30px); opacity: 0; } 30% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(6px); } }
-@keyframes spScrew { 0%, 30% { transform: rotate(0); } 100% { transform: rotate(540deg); } }
-@keyframes spRise { from { opacity: 0; transform: translateY(10px); } }
+.splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #22302d 0, #0d1312 70%); transition: opacity .4s ease; }
+.splash.leaving { opacity: 0; }
+.tape-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tp-camera { transform-box: view-box; transform-origin: 400px 250px; animation: tpPush 1.1s cubic-bezier(.2,.7,.2,1) both, tpFly 1.15s cubic-bezier(.7,0,.84,0) 1.15s forwards; }
+.tp-shadow { fill: #000; opacity: .45; filter: blur(10px); }
+.tp-ticks { fill: #1d1d1b; animation: tpRetract 1.4s cubic-bezier(.3,0,.3,1) .15s both; }
+.tp-num { font: 700 11px 'JetBrains Mono', monospace; fill: #1d1d1b; }
+.tp-hook { fill: #2a2f31; }
+.tp-edge { fill: none; stroke: #7a520a; stroke-width: 3; }
+.tp-grip { fill: #1f2426; opacity: .9; }
+.tp-mouth { fill: #111; }
+.tp-lock { fill: #c8372d; }
+.tp-face-ring { fill: none; stroke: #c9ced2; stroke-width: 6; }
+.tp-screw { fill: #9aa3a8; stroke: #444; stroke-width: 1.5; }
+.tp-brand { font: 800 30px system-ui, sans-serif; fill: #f2f2ef; letter-spacing: .02em; }
+.tp-size { font: 600 15px 'JetBrains Mono', monospace; fill: #b9c2c8; }
+.tp-hole { fill: #070a0a; }
+.tp-hole-rim { fill: none; stroke: #5d676c; stroke-width: 4; }
+.tp-sweep { animation: tpSweep 1.2s ease-in-out .25s both; }
+.tape-caption { position: absolute; bottom: 9%; color: #b9c9c4; font-weight: 600; letter-spacing: .02em; animation: tpCaption 2.3s ease both; }
+@keyframes tpPush { from { transform: scale(1.35) translate(30px, 10px); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1.05); } }
+@keyframes tpFly { from { transform: scale(1.05); } to { transform: scale(40); } }
+@keyframes tpRetract { from { transform: translate(510px, 320px); } to { transform: translate(890px, 320px); } }
+@keyframes tpSweep { from { transform: translateX(150px) skewX(-18deg); } to { transform: translateX(620px) skewX(-18deg); } }
+@keyframes tpCaption { 0% { opacity: 0; } 20%, 55% { opacity: 1; } 75%, 100% { opacity: 0; } }
 
 .tool-spinner { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 600; }
 .tool-spinner svg { width: 34px; height: 34px; }
@@ -663,7 +659,7 @@ th[aria-sort="ascending"] .sort-mark, th[aria-sort="descending"] .sort-mark { co
 /* Each screen slides in gently when it opens. */
 main > * { animation: screenIn .22s cubic-bezier(.2,.8,.2,1); }
 @keyframes screenIn { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { main > *, .splash, .splash * { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { main > * { animation: none !important; } }
 
 /* ---------- sign-in after the opening scene ---------- */
 .login { position: relative; overflow: hidden; }
@@ -674,13 +670,4 @@ main > * { animation: screenIn .22s cubic-bezier(.2,.8,.2,1); }
 .login-card > *:nth-child(4) { animation-delay: .2s; }
 .login-card > *:nth-child(n+5) { animation-delay: .26s; }
 @keyframes loginRise { from { opacity: 0; transform: translateY(18px); } }
-.login-tools { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.login-tools .lt { fill: var(--accent); opacity: .08; }
-.login-tools .lt-ring { fill: none; stroke: var(--accent); stroke-width: 16; stroke-dasharray: 170 44; }
-.login-tools .lt1 { animation: ltFloat 9s ease-in-out infinite; }
-.login-tools .lt2 { animation: ltFloat 11s ease-in-out -3s infinite; }
-.login-tools .lt3 { animation: ltFloat 10s ease-in-out -6s infinite; }
-.login-tools .lt4 { animation: ltSpin 24s linear infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes ltFloat { 50% { translate: 0 -18px; rotate: 4deg; } }
-@keyframes ltSpin { to { rotate: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .login-card, .login-card > *, .login-tools .lt { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .login-card, .login-card > * { animation: none; } }

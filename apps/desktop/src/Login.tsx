@@ -55,24 +55,6 @@ export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
 
   return (
     <main className="login">
-      {/* The tools from the opening scene drift quietly behind the card. */}
-      <svg className="login-tools" viewBox="0 0 1200 800" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
-        <g className="lt lt1" transform="translate(180 170) rotate(-25)">
-          <circle r="34" className="lt-ring" />
-          <rect x="-9" y="30" width="18" height="110" rx="9" />
-        </g>
-        <g className="lt lt2" transform="translate(1000 230) rotate(20)">
-          <rect x="0" y="-8" width="140" height="16" rx="8" />
-          <rect x="-30" y="-24" width="56" height="44" rx="8" />
-        </g>
-        <g className="lt lt3" transform="translate(960 620) rotate(-35)">
-          <rect x="-6" y="-120" width="12" height="80" />
-          <rect x="-18" y="-190" width="36" height="74" rx="14" />
-        </g>
-        <g className="lt lt4" transform="translate(230 620)">
-          <polygon points="0,-30 26,-15 26,15 0,30 -26,15 -26,-15" />
-        </g>
-      </svg>
       <form onSubmit={submit} className="card login-card" aria-labelledby="login-title">
         <div className="brand big" id="login-title">
           RetailOS
