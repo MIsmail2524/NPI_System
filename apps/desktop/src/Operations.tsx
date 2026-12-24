@@ -2,7 +2,8 @@ import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { api, Customer, Dashboard } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
 import { Confirm, MoneyInput } from "./fields";
-import { formatPaisa, parseRupees } from "./money";
+import { formatPaisa, parseRupees, rupeeText } from "./money";
+import { countCash, DENOMINATIONS, varianceText } from "./cash";
 import { friendly, useToast } from "./toast";
 
 function today(): string {
@@ -187,7 +188,14 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
     api.dayReport().then((r) => setExpected(r.cash_balance)).catch(() => setExpected(null));
   }, []);
   const [confirming, setConfirming] = useState(false);
+  const [pieces, setPieces] = useState<Record<number, string>>({});
+  const [counting, setCounting] = useState(false);
   const paisa = parseRupees(counted);
+  const setPiece = (d: number, v: string) => {
+    const next = { ...pieces, [d]: v.replace(/[^0-9]/g, "") };
+    setPieces(next);
+    setCounted(rupeeText(countCash(next)));
+  };
   return (
     <Panel
       title="Day-end closing"
@@ -231,6 +239,42 @@ function DayCloseForm({ onDone }: { onDone: () => void }) {
         Cash counted
         <MoneyInput value={counted} onChange={setCounted} />
       </label>
+      <details className="cash-count" open={counting} onToggle={(e) => setCounting((e.target as HTMLDetailsElement).open)}>
+        <summary>Count notes and coins for me</summary>
+        <div className="cash-grid">
+          {DENOMINATIONS.map((d) => {
+            const n = Number(pieces[d] || 0);
+            return (
+              <label key={d} className={n > 0 ? "has" : ""}>
+                <span className="note-face">Rs {d / 100}</span>
+                <span aria-hidden="true">×</span>
+                <input
+                  inputMode="numeric"
+                  aria-label={`Number of Rs ${d / 100} ${d >= 1000 ? "notes" : "coins"}`}
+                  value={pieces[d] ?? ""}
+                  placeholder="0"
+                  onChange={(e) => setPiece(d, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setPiece(d, String(Math.max(0, n + (e.key === "ArrowUp" ? 1 : -1))));
+                    }
+                  }}
+                />
+                <output>{n > 0 ? formatPaisa(n * d) : ""}</output>
+              </label>
+            );
+          })}
+        </div>
+        <p className="cash-total">
+          Total <strong>{formatPaisa(countCash(pieces))}</strong>
+          {expected !== null && <span className={countCash(pieces) === expected ? "ok" : "owes"}> · {varianceText(countCash(pieces), expected, formatPaisa)}</span>}
+          <button type="button" className="secondary" onClick={() => { setPieces({}); setCounted(""); }}>
+            Clear count
+          </button>
+        </p>
+      </details>
+      {expected !== null && paisa !== null && paisa === expected && <p className="ok">✓ Drawer matches the expected cash.</p>}
       {expected !== null && paisa !== null && paisa !== expected && (
         <p className="owes">
           ⚠ {paisa < expected ? `${formatPaisa(expected - paisa)} short` : `${formatPaisa(paisa - expected)} extra`}. Count again; if it is
