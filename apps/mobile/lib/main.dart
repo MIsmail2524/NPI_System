@@ -10,6 +10,7 @@ import 'src/screens.dart';
 import 'src/secure_tokens.dart';
 import 'src/store.dart';
 import 'src/sync.dart';
+import 'src/tool_motion.dart';
 
 /// API address, set at build time: --dart-define=RETAILOS_API_URL=https://...
 const apiUrl = String.fromEnvironment(
@@ -68,7 +69,10 @@ class App extends StatelessWidget {
               child: child!,
             );
           },
-          home: LoginScreen(recovery: recovery),
+          home: ToolSplash(
+            title: 'RetailOS\nRecovery',
+            child: LoginScreen(recovery: recovery),
+          ),
         ),
       ),
     );

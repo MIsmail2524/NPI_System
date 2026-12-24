@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import 'api.dart';
 import 'appearance.dart';
 import 'money.dart';
 import 'store.dart';
+import 'tool_motion.dart';
 import 'sync.dart';
 import 'wire.dart';
 
@@ -405,6 +408,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
     if (result == null) return;
     final (amount, bank) = result;
     await widget.recovery.collectPayment(widget.customerId, amount, bank: bank);
+    HapticFeedback.mediumImpact();
+    if (mounted) {
+      unawaited(showSavedBurst(context, 'Saved ${formatPaisa(amount)}'));
+    }
     _snack(
       'Saved ${formatPaisa(amount)}${bank ? ' (bank)' : ''}. '
       'It will sync automatically.',
@@ -470,7 +477,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
               ),
             ),
       body: c == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ToolLoader())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -672,6 +679,9 @@ class _TodayScreenState extends State<TodayScreen> {
     final (amount, bank) = result;
     await widget.recovery.collectPayment(id, amount, bank: bank);
     HapticFeedback.mediumImpact();
+    if (mounted) {
+      unawaited(showSavedBurst(context, 'Saved ${formatPaisa(amount)}'));
+    }
     _snack('Saved ${formatPaisa(amount)} from ${r['name']}.');
     await _activity();
   }
@@ -745,7 +755,7 @@ class _TodayScreenState extends State<TodayScreen> {
               ],
             )
           : rows == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ToolLoader())
           : RefreshIndicator(onRefresh: _refresh, child: _list(rows, scheme)),
     );
   }
@@ -964,7 +974,7 @@ class _PromisesScreenState extends State<PromisesScreen> {
       body: _error != null
           ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!))
           : rows == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ToolLoader())
           : ListView(
               children: [
                 for (final p in rows)
@@ -1012,7 +1022,7 @@ class DashboardScreen extends StatelessWidget {
           }
           final d = snap.data;
           if (d == null) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: ToolLoader());
           }
           final today = (d['today'] as Map).cast<String, Object?>();
           int v(Map<String, Object?> m, String k) => m[k] as int;
