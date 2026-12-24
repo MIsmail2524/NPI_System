@@ -726,3 +726,64 @@ td small.owes { display: block; font-size: 0.75rem; }
 .mini-bar { display: inline-block; width: 80px; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; vertical-align: middle; }
 .mini-bar span { display: block; height: 100%; background: var(--ok); transition: width .4s ease-out; }
 @media (prefers-reduced-motion: reduce) { .wa-bubble, .cash-grid label.has .note-face { animation: none; } }
+
+/* Products: stock badges, margins, keyboard row, just-saved flash. */
+.product-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.product-filters select { flex: 1; min-width: 140px; }
+.stock-badge { padding: 0 8px; border-radius: 999px; }
+.stock-badge.low { background: color-mix(in srgb, var(--warn) 20%, transparent); }
+.stock-badge.out { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font-weight: 650; }
+.list li.kbd-active > button, .list li.open > button { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+.list li.just-saved > button { animation: savedFlash 1.4s ease-out; }
+@keyframes savedFlash { 0%, 30% { background: color-mix(in srgb, var(--ok) 25%, transparent); } }
+.dirty-pill { padding: 2px 10px; border-radius: 999px; font-size: 0.8125rem; background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.price-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; color: var(--muted); }
+.margins { display: grid; gap: 2px; margin: 4px 0 10px; font-size: 0.9375rem; min-height: 1em; }
+.warn-text { color: var(--warn); }
+.product-form { animation: screenIn .2s ease-out; }
+
+/* Staff: role cards, badges, password strength. */
+.staff-add { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 8px; }
+.staff-add h3 { margin: 8px 0; }
+.role-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; border: none; padding: 0; margin: 0 0 12px; }
+.role-cards legend { margin-bottom: 6px; font-weight: 600; }
+.role-card { display: grid; gap: 2px; padding: 12px 14px; border: 2px solid var(--border); border-radius: 12px; cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
+.role-card:hover { border-color: var(--accent); }
+.role-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.role-card:active { transform: scale(.98); }
+.role-card input { position: absolute; opacity: 0; pointer-events: none; }
+.role-card:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.role-card small { color: var(--muted); }
+.role-badge { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 0.8125rem; background: var(--border); }
+.role-badge.owner { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 650; }
+.role-badge.manager { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.role-badge.agent { background: color-mix(in srgb, var(--ok) 18%, transparent); }
+.avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 8px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; font-size: 0.875rem; vertical-align: middle; }
+.muted-row { opacity: .6; }
+.pw-row { display: flex; gap: 6px; align-items: center; }
+.pw-row input { flex: 1; min-width: 0; }
+.strength { display: inline-flex; align-items: center; gap: 8px; font-size: 0.8125rem; margin-top: 4px; }
+.strength-bar { display: inline-flex; gap: 3px; }
+.strength-bar i { width: 26px; height: 6px; border-radius: 3px; background: var(--border); transition: background .2s; }
+.strength.s1 .on { background: var(--danger); }
+.strength.s2 .on { background: var(--warn); }
+.strength.s3 .on, .strength.s4 .on { background: var(--ok); }
+.strength.s0 { color: var(--danger); }
+
+/* Settings: places, slider, receipt preview, save bar. */
+.place-list { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+.place-list li { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; animation: bubbleIn .2s ease-out; }
+.place-name { flex: 1; }
+.slider-row { display: flex; align-items: center; gap: 12px; }
+.slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+.slider-row input.short { width: 80px; }
+.receipt-setup { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .receipt-setup { grid-template-columns: 1fr; } }
+.receipt-paper { margin: 0; padding: 14px 12px 10px; background: #fffef8; color: #222; border-radius: 4px; box-shadow: 0 2px 10px rgb(0 0 0 / .18); position: relative; max-width: 100%; overflow-x: auto; }
+.receipt-paper::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 8px; background: radial-gradient(circle at 5px 0, transparent 4px, #fffef8 4.5px) 0 0 / 10px 8px repeat-x; }
+.receipt-paper pre { margin: 0; font: 12px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.receipt-paper figcaption { margin-top: 8px; font-size: 0.75rem; color: #666; text-align: center; }
+.save-bar { display: flex; align-items: center; gap: 12px; justify-content: flex-end; position: sticky; bottom: 0; padding: 10px 0; background: var(--surface); }
+.save-bar.dirty { border-top: 2px solid var(--warn); }
+.save-bar.dirty span { margin-right: auto; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .list li.just-saved > button, .place-list li, .product-form { animation: none; } }
