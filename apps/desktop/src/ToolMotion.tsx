@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 /** Opening scene: a wrench tightens a bolt, a hammer drives a nail, a
- *  screwdriver turns, then the name appears. About 1.8 s; a click or any key
+ *  screwdriver turns, then the name appears. About 2.5 s; a click or any key
  *  skips it, and it is skipped entirely when the computer asks for less motion. */
 export function Splash({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false);
@@ -12,8 +12,8 @@ export function Splash({ onDone }: { onDone: () => void }) {
       onDone();
       return;
     }
-    const out = setTimeout(() => setLeaving(true), 1800);
-    const done = setTimeout(onDone, 2150);
+    const out = setTimeout(() => setLeaving(true), 2500);
+    const done = setTimeout(onDone, 2850);
     const skip = () => {
       clearTimeout(out);
       clearTimeout(done);

@@ -5,8 +5,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// Plays the opening scene over [child] once (about 1.7 s), then fades it
-/// out. A tap skips it. The app underneath is already built and usable.
+/// Plays the opening scene once (about 2.6 s), then [child] (sign-in) rises
+/// in. A tap skips to it.
 class ToolSplash extends StatefulWidget {
   const ToolSplash({super.key, required this.child, required this.title});
   final Widget child;
@@ -20,9 +20,10 @@ class _ToolSplashState extends State<ToolSplash>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1900),
+    duration: const Duration(milliseconds: 2600),
   );
   bool _done = false;
+  bool _calm = false;
 
   @override
   void initState() {
@@ -38,7 +39,10 @@ class _ToolSplashState extends State<ToolSplash>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) _done = true;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _done = true;
+      _calm = true;
+    }
   }
 
   @override
@@ -49,10 +53,26 @@ class _ToolSplashState extends State<ToolSplash>
 
   @override
   Widget build(BuildContext context) {
-    if (_done) return widget.child;
+    // After the tools, the app (sign-in) rises in.
+    if (_done) {
+      return TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: _calm ? Duration.zero : const Duration(milliseconds: 550),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, child) => Opacity(
+          opacity: v,
+          child: Transform.translate(
+            offset: Offset(0, 28 * (1 - v)),
+            child: child,
+          ),
+        ),
+        child: widget.child,
+      );
+    }
     return Stack(
       children: [
-        widget.child,
+        // Built already (so it is ready), shown once the tools are done.
+        Opacity(opacity: 0, child: IgnorePointer(child: widget.child)),
         Positioned.fill(
           child: GestureDetector(
             onTap: () => setState(() => _done = true),

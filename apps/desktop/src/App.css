@@ -664,3 +664,23 @@ th[aria-sort="ascending"] .sort-mark, th[aria-sort="descending"] .sort-mark { co
 main > * { animation: screenIn .22s cubic-bezier(.2,.8,.2,1); }
 @keyframes screenIn { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { main > *, .splash, .splash * { animation: none !important; transition: none !important; } }
+
+/* ---------- sign-in after the opening scene ---------- */
+.login { position: relative; overflow: hidden; }
+.login-card { position: relative; z-index: 1; animation: loginRise .55s cubic-bezier(.2,.8,.2,1) both; }
+.login-card > * { animation: loginRise .5s cubic-bezier(.2,.8,.2,1) both; }
+.login-card > *:nth-child(2) { animation-delay: .08s; }
+.login-card > *:nth-child(3) { animation-delay: .14s; }
+.login-card > *:nth-child(4) { animation-delay: .2s; }
+.login-card > *:nth-child(n+5) { animation-delay: .26s; }
+@keyframes loginRise { from { opacity: 0; transform: translateY(18px); } }
+.login-tools { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.login-tools .lt { fill: var(--accent); opacity: .08; }
+.login-tools .lt-ring { fill: none; stroke: var(--accent); stroke-width: 16; stroke-dasharray: 170 44; }
+.login-tools .lt1 { animation: ltFloat 9s ease-in-out infinite; }
+.login-tools .lt2 { animation: ltFloat 11s ease-in-out -3s infinite; }
+.login-tools .lt3 { animation: ltFloat 10s ease-in-out -6s infinite; }
+.login-tools .lt4 { animation: ltSpin 24s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes ltFloat { 50% { translate: 0 -18px; rotate: 4deg; } }
+@keyframes ltSpin { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .login-card, .login-card > *, .login-tools .lt { animation: none; } }

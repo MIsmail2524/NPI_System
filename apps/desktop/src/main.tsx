@@ -6,15 +6,11 @@ import { CrashScreen } from "./CrashScreen";
 import { ToastProvider } from "./toast";
 import { Splash } from "./ToolMotion";
 
-/** The app, with the tool opening scene played once on top while it starts. */
+/** The tool opening scene plays once when the app starts, then the app. */
 function Root() {
   const [intro, setIntro] = useState(true);
-  return (
-    <>
-      <App />
-      {intro && <Splash onDone={() => setIntro(false)} />}
-    </>
-  );
+  // First the tools, then the app (sign-in) rises in.
+  return intro ? <Splash onDone={() => setIntro(false)} /> : <App />;
 }
 
 applyAppearance(loadAppearance());

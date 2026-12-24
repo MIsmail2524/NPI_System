@@ -11,7 +11,7 @@ void main() {
     );
     expect(find.text('Shop\nApp'), findsOneWidget);
     expect(find.text('signed out'), findsOneWidget); // built underneath
-    await tester.pump(const Duration(milliseconds: 2000));
+    await tester.pump(const Duration(milliseconds: 2700));
     await tester.pump();
     expect(find.text('Shop\nApp'), findsNothing);
     expect(find.text('signed out'), findsOneWidget);
