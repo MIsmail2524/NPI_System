@@ -225,6 +225,29 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
           <MoneyInput placeholder="0" value={paidBank} onChange={setPaidBank} />
         </label>
       </div>
+      {total !== null && total > 0 && (
+        <div className="pay-quick">
+          <span>Pay now:</span>
+          <button type="button" className="chip" onClick={() => { setPaidCash(rupeeText(total)); setPaidBank(""); }}>
+            All in cash
+          </button>
+          <button type="button" className="chip" onClick={() => { setPaidBank(rupeeText(total)); setPaidCash(""); }}>
+            All by bank
+          </button>
+          <button type="button" className="chip" onClick={() => { setPaidCash(""); setPaidBank(""); }}>
+            Nothing (on credit)
+          </button>
+          {(() => {
+            const paid = (parseRupees(paidCash) ?? 0) + (parseRupees(paidBank) ?? 0);
+            const owed = total - paid;
+            return (
+              <strong aria-live="polite" className={owed < 0 ? "owes" : owed > 0 ? "" : "ok"}>
+                {owed > 0 ? `Still owed to supplier: ${formatPaisa(owed)}` : owed === 0 ? "✓ Paid in full" : `Paying ${formatPaisa(-owed)} more than the bill`}
+              </strong>
+            );
+          })()}
+        </div>
+      )}
       {message && <p role="status">{message}</p>}
       <button className="big-button purchase-save" onClick={() => void save()} disabled={lines.length === 0}>
         Save purchase
