@@ -64,7 +64,7 @@ export const GROUPS: NavGroup[] = [
   {
     label: "Money",
     icon: "wallet",
-    items: [{ id: "money", label: "Cash & day end", hint: "Expenses, returns, agent cash, day end", key: "F8", roles: COUNTER }],
+    items: [{ id: "money", label: "Cash & day end", hint: "Expenses, returns, agent cash, day end, count notes", key: "F8", roles: COUNTER }],
   },
   {
     label: "Reports",
@@ -84,7 +84,7 @@ export const GROUPS: NavGroup[] = [
     icon: "gear",
     items: [
       { id: "staff", label: "Staff & devices", hint: "Accounts, passwords, lost devices", roles: MANAGERS },
-      { id: "whatsapp", label: "WhatsApp", hint: "Number and who gets which message", roles: ["owner"] },
+      { id: "whatsapp", label: "WhatsApp", hint: "Number, who gets messages, sent log", roles: ["owner"] },
       { id: "settings", label: "Settings", hint: "Printer, receipt, discount limit", roles: ALL },
     ],
   },

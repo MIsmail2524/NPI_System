@@ -671,3 +671,58 @@ main > * { animation: screenIn .22s cubic-bezier(.2,.8,.2,1); }
 .login-card > *:nth-child(n+5) { animation-delay: .26s; }
 @keyframes loginRise { from { opacity: 0; transform: translateY(18px); } }
 @media (prefers-reduced-motion: reduce) { .login-card, .login-card > * { animation: none; } }
+
+/* Card heading with an action on the right (Copy for Excel). */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-head h2 { margin-bottom: 8px; }
+.copy-table { min-height: 36px; padding: 4px 12px; font-size: 0.875rem; }
+
+/* Filter chips: quick dates, message status, campaign ideas. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.chip { min-height: 36px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 0.875rem; transition: background .15s, border-color .15s, transform .1s; }
+.chip:hover { border-color: var(--accent); }
+.chip:active { transform: scale(.97); }
+.chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 650; }
+.chip.warn:not(.on) { border-color: var(--danger); }
+.chip-count { display: inline-block; min-width: 1.6em; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--border); font-size: 0.75rem; text-align: center; }
+.table-search { max-width: 420px; margin-bottom: 8px; }
+.register-sum { margin: 4px 0 8px; color: var(--muted); }
+.register-sum strong { color: var(--fg); }
+.repeat-last { align-self: flex-start; margin-top: 8px; }
+td small.owes { display: block; font-size: 0.75rem; }
+
+/* Message status as a small pill. */
+.status-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8125rem; background: var(--border); }
+.status-pill.failed { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font-weight: 650; }
+.status-pill.sent, .status-pill.delivered, .status-pill.read { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.status-pill.queued, .status-pill.pending, .status-pill.sending { background: color-mix(in srgb, var(--warn) 18%, transparent); }
+
+/* Day end: notes-and-coins counter. */
+.cash-count { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.cash-count summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.cash-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 20px; margin-top: 8px; }
+.cash-grid label { display: grid; grid-template-columns: 84px 14px 72px 1fr; align-items: center; gap: 6px; margin: 0; }
+.cash-grid input { min-height: 38px; text-align: right; }
+.cash-grid output { color: var(--muted); font-size: 0.875rem; text-align: right; white-space: nowrap; }
+.cash-grid label.has output { color: var(--fg); }
+.note-face { display: inline-block; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ok) 14%, var(--surface)); border: 1px dashed color-mix(in srgb, var(--ok) 50%, transparent); font-weight: 650; font-size: 0.875rem; text-align: center; }
+.cash-grid label.has .note-face { animation: notePop .25s ease-out; }
+@keyframes notePop { 50% { transform: scale(1.08); } }
+.cash-total { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 2px; }
+.cash-total button { margin-left: auto; min-height: 34px; }
+
+/* Purchases: pay-now shortcuts. */
+.pay-quick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.pay-quick strong { margin-left: auto; }
+
+/* Campaign: WhatsApp-style preview and reach. */
+.wa-preview { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; margin: 12px 0; padding: 14px; border-radius: 12px; background: color-mix(in srgb, #25d366 8%, var(--surface)); }
+.wa-bubble { position: relative; max-width: 340px; padding: 8px 12px 6px; border-radius: 10px 10px 10px 2px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / .15); display: grid; gap: 4px; animation: bubbleIn .25s ease-out; }
+.wa-template { color: var(--muted); font-family: ui-monospace, monospace; }
+.wa-param em { color: var(--muted); font-style: normal; font-size: 0.8125rem; }
+.wa-foot { color: var(--muted); text-align: right; font-size: 0.75rem; }
+.reach { margin: 0; }
+@keyframes bubbleIn { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+.mini-bar { display: inline-block; width: 80px; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; vertical-align: middle; }
+.mini-bar span { display: block; height: 100%; background: var(--ok); transition: width .4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .wa-bubble, .cash-grid label.has .note-face { animation: none; } }
