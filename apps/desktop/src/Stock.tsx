@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, Product, StockLine } from "./api";
 import { QtyStepper } from "./fields";
 import { ProductFinder } from "./ProductFinder";
 import { friendly, useToast } from "./toast";
 import { NIL } from "./Products";
+import { CopyTable, rangeFor, useSort } from "./table";
 
 const KINDS: Record<string, string> = {
   sale: "Sale",
@@ -16,8 +17,6 @@ const KINDS: Record<string, string> = {
 
 type Line = { product: Product; quantity: string; packs: boolean };
 
-const today = () => new Date().toISOString().slice(0, 10);
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 /** Goods received or sent out without an invoice, and the full stock register. */
 export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
@@ -35,10 +34,31 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
   const [items, setItems] = useState<[string, string][]>([]);
   const [kind, setKind] = useState("");
   const [filterLocation, setFilterLocation] = useState("");
-  const [from, setFrom] = useState(daysAgo(30));
-  const [to, setTo] = useState(today());
+  const [from, setFrom] = useState(() => rangeFor("30d").from);
+  const [to, setTo] = useState(() => rangeFor("30d").to);
   const [register, setRegister] = useState<StockLine[]>([]);
   const [registerError, setRegisterError] = useState<string | null>(null);
+  const [registerQuery, setRegisterQuery] = useState("");
+  const shown = useMemo(() => {
+    const q = registerQuery.trim().toLowerCase();
+    if (!q) return register;
+    return register.filter((r) => [r.product_name, r.party, r.reason, r.reference, r.user_name, r.location].some((v) => v?.toLowerCase().includes(q)));
+  }, [register, registerQuery]);
+  const getters = useMemo(
+    () => ({
+      when: (r: StockLine) => r.occurred_at,
+      item: (r: StockLine) => r.product_name,
+      kind: (r: StockLine) => KINDS[r.kind] ?? r.kind,
+      qty: (r: StockLine) => r.quantity,
+      balance: (r: StockLine) => r.balance_after,
+      place: (r: StockLine) => r.location,
+    }),
+    [],
+  );
+  const { sorted, th } = useSort(shown, getters, { key: "when", dir: "desc" });
+  const totalIn = shown.reduce((s, r) => s + (r.quantity > 0 ? r.quantity : 0), 0);
+  const totalOut = shown.reduce((s, r) => s + (r.quantity < 0 ? -r.quantity : 0), 0);
+  const [lastSaved, setLastSaved] = useState<{ direction: "in" | "out"; lines: Line[]; location: string; party: string } | null>(null);
 
   useEffect(() => {
     api
@@ -99,6 +119,7 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
         ok: true,
         text: `${direction === "in" ? "Stock in" : "Stock out"} saved: ${parsed.length} item(s)${location ? (direction === "in" ? ` into ${location}` : ` from ${location}`) : ""}.`,
       });
+      setLastSaved({ direction, lines, location, party });
       setLines([]);
       setParty("");
       setReference("");
@@ -136,6 +157,21 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
         </fieldset>
 
         <ProductFinder onPick={add} label="Item: scan, or search name / code" />
+        {lastSaved && lines.length === 0 && (
+          <button
+            type="button"
+            className="secondary repeat-last"
+            title="Fill the same items again, for a delivery that comes every week"
+            onClick={() => {
+              setDirection(lastSaved.direction);
+              setLines(lastSaved.lines);
+              if (lastSaved.location) setLocation(lastSaved.location);
+              setParty(lastSaved.party);
+            }}
+          >
+            ↻ Repeat last ({lastSaved.lines.length} item{lastSaved.lines.length === 1 ? "" : "s"} {lastSaved.direction})
+          </button>
+        )}
 
         {lines.length > 0 ? (
           <table>
@@ -221,7 +257,29 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
       </div>
 
       <div className="card wide">
-        <h2>Stock register</h2>
+        <div className="card-head">
+          <h2>Stock register</h2>
+          <CopyTable
+            header={["When", "Item", "Type", "In / out", "Balance", "Place", "From / to", "Ref.", "By"]}
+            rows={() => sorted.map((r) => [r.occurred_at.slice(0, 16).replace("T", " "), r.product_name, KINDS[r.kind] ?? r.kind, r.quantity, r.balance_after, r.location, r.party ?? r.reason, r.reference, r.user_name])}
+          />
+        </div>
+        <div className="chips" role="group" aria-label="Quick dates">
+          {([
+            ["today", "Today"],
+            ["7d", "Last 7 days"],
+            ["30d", "Last 30 days"],
+            ["month", "This month"],
+          ] as const).map(([k, label]) => {
+            const r = rangeFor(k);
+            const on = r.from === from && r.to === to;
+            return (
+              <button key={k} type="button" className={`chip ${on ? "on" : ""}`} aria-pressed={on} onClick={() => { setFrom(r.from); setTo(r.to); }}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
         <div className="grid">
           <label>
             From
@@ -265,23 +323,31 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
             </select>
           </label>
         </div>
+        <label className="table-search">
+          Find in register
+          <input type="search" placeholder="Item, supplier, gate pass, person…" value={registerQuery} onChange={(e) => setRegisterQuery(e.target.value)} />
+        </label>
         {registerError && <p role="alert" className="error">{registerError}</p>}
+        <p className="register-sum" aria-live="polite">
+          {shown.length} movement{shown.length === 1 ? "" : "s"} · <span className="ok">+{totalIn} in</span> · <span className="owes">−{totalOut} out</span> · net{" "}
+          <strong>{totalIn - totalOut > 0 ? "+" : ""}{totalIn - totalOut}</strong>
+        </p>
         <table>
           <thead>
             <tr>
-              <th>When</th>
-              <th>Item</th>
-              <th>Type</th>
-              <th>In / out</th>
-              <th>Balance</th>
-              <th>Place</th>
+              {th("when", "When")}
+              {th("item", "Item")}
+              {th("kind", "Type")}
+              {th("qty", "In / out")}
+              {th("balance", "Balance")}
+              {th("place", "Place")}
               <th>From / to</th>
               <th>Ref.</th>
               <th>By</th>
             </tr>
           </thead>
           <tbody>
-            {register.map((r) => (
+            {sorted.map((r) => (
               <tr key={r.id}>
                 <td>{r.occurred_at.slice(0, 16).replace("T", " ")}</td>
                 <td>{r.product_name}</td>
@@ -294,10 +360,10 @@ export function Stock({ refreshKey, onChanged }: { refreshKey: number; onChanged
                 <td>{r.user_name ?? ""}</td>
               </tr>
             ))}
-            {register.length === 0 && (
+            {sorted.length === 0 && (
               <tr>
                 <td colSpan={9} className="empty">
-                  No stock movements in this period.
+                  {registerQuery ? "Nothing matches that search." : "No stock movements in this period."}
                 </td>
               </tr>
             )}

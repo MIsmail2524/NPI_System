@@ -63,9 +63,16 @@ const online: Record<string, unknown> = {
   "/v1/integrations": [
     { id: "k1", name: "Shop website", hint: "x9Qa", created_at: `${today}T08:00:00Z`, last_used_at: `${today}T11:58:00Z`, revoked_at: null },
   ],
-  "/v1/campaigns": [],
+  "/v1/campaigns": [
+    { id: "cp1", name: "Eid greeting", template: "festival_greeting", audience: { kind: "all" }, queued: 120, sent: 112, failed: 3, created_at: `${today}T07:00:00Z` },
+  ],
   "/v1/tasks": [],
-  "/v1/notifications": [],
+  "/v1/notifications": [
+    { id: "n1", event: "order", recipient: "+923215556667", template: "order_received", status: "sent", attempts: 1, last_error: null, created_at: `${today}T11:41:00Z` },
+    { id: "n2", event: "payment", recipient: "+923011111111", template: "payment_received", status: "sent", attempts: 1, last_error: null, created_at: `${today}T10:12:00Z` },
+    { id: "n3", event: "reminder", recipient: "+923033333333", template: "payment_reminder", status: "failed", attempts: 3, last_error: "Number is not on WhatsApp", created_at: `${today}T09:00:00Z` },
+    { id: "n4", event: "order", recipient: "+923011111111", template: "order_dispatched", status: "queued", attempts: 0, last_error: null, created_at: `${today}T11:55:00Z` },
+  ],
   "/v1/notification-recipients": [],
 };
 
@@ -154,7 +161,13 @@ export async function previewInvoke(cmd: string, args: Record<string, unknown> =
         return orders.filter((o) => (status === "active" ? ["open", "confirmed", "dispatched"].includes(o.status) : o.status === status));
       }
       if (path === "/v1/reports/insights") return insights();
-      if (path === "/v1/stock/movements") return [];
+      if (path === "/v1/campaigns" && args.method === "POST") return { id: "x", audience: 87, queued: 0 };
+      if (path === "/v1/stock/movements")
+        return [
+          { id: "m1", product_id: "p1", product_name: "Door hinge 4 inch", kind: "purchase", quantity: 200, balance_after: 340, location: "Godam 1", party: "Karachi Hardware Traders", reason: null, reference: "GP-118", user_name: "Owner", occurred_at: `${today}T08:30:00Z` },
+          { id: "m2", product_id: "p1", product_name: "Door hinge 4 inch", kind: "sale", quantity: -24, balance_after: 316, location: "Shop", party: null, reason: "Bill D01-000003", reference: null, user_name: "Counter", occurred_at: `${today}T11:20:00Z` },
+          { id: "m3", product_id: "p2", product_name: "Cement bag", kind: "stock_out", quantity: -10, balance_after: 90, location: "Godam 1", party: "Site: Satellite Town", reason: null, reference: "GP-119", user_name: "Owner", occurred_at: `${today}T10:00:00Z` },
+        ];
       if (path === "/v1/history/sales" || path.endsWith("/history")) return [];
       return online[path] ?? {};
     }

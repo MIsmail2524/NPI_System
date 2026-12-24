@@ -59,3 +59,45 @@ export function CustomerLink({ id, children }: { id: string; children: ReactNode
     </button>
   );
 }
+
+/** Rows as tab-separated text: pastes straight into Excel or Google Sheets. */
+export function toTsv(header: string[], rows: (string | number | null | undefined)[][]): string {
+  const cell = (v: string | number | null | undefined) => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
+  return [header, ...rows].map((r) => r.map(cell).join("\t")).join("\n");
+}
+
+/** "Copy for Excel": puts the table on the clipboard, says so for a moment. */
+export function CopyTable({ header, rows }: { header: string[]; rows: () => (string | number | null | undefined)[][] }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(toTsv(header, rows()));
+      setState("done");
+    } catch {
+      setState("failed");
+    }
+    setTimeout(() => setState("idle"), 1800);
+  };
+  return (
+    <button type="button" className="secondary copy-table" onClick={() => void copy()} title="Copy this table, then paste into Excel">
+      <span aria-live="polite">{state === "done" ? "✓ Copied" : state === "failed" ? "Copy failed" : "Copy for Excel"}</span>
+    </button>
+  );
+}
+
+/** Quick date ranges for registers: today, last 7 days, this month… */
+export function rangeFor(preset: "today" | "7d" | "30d" | "month", now = new Date()): { from: string; to: string } {
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const to = iso(now);
+  const back = (n: number) => iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  switch (preset) {
+    case "today":
+      return { from: to, to };
+    case "7d":
+      return { from: back(6), to };
+    case "30d":
+      return { from: back(29), to };
+    case "month":
+      return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to };
+  }
+}

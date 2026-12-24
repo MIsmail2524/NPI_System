@@ -10,6 +10,23 @@ const AUDIENCES: Record<AudienceKind, string> = {
   inactive: "Not seen for some days",
 };
 
+/** Ready ideas: the template to approve in Meta and what its blanks mean. */
+export const CAMPAIGN_IDEAS = [
+  { template: "new_arrival", label: "New stock arrived", params: "{name}, Bosch drill machines", blanks: ["customer name", "what arrived"] },
+  { template: "special_offer", label: "Offer / discount", params: "{name}, 10% off all paints, 31 December", blanks: ["customer name", "the offer", "last day"] },
+  { template: "festival_greeting", label: "Eid / festival greeting", params: "{name}, Eid Mubarak", blanks: ["customer name", "greeting"] },
+  { template: "we_miss_you", label: "Haven't seen you", params: "{name}", blanks: ["customer name"] },
+] as const;
+
+/** Parameters as the first customer would see them. */
+export function previewParams(params: string, sampleName: string): string[] {
+  return params
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => p.replace(/\{name\}/g, sampleName));
+}
+
 /** Payment reminders, WhatsApp campaigns and staff follow-ups. */
 export function Marketing({ refreshKey }: { refreshKey: number }) {
   const [message, setMessage] = useState<string | null>(null);
@@ -93,6 +110,35 @@ function Campaigns({ refreshKey, onMessage }: { refreshKey: number; onMessage: (
   const [kind, setKind] = useState<AudienceKind>("all");
   const [value, setValue] = useState("");
   const [count, setCount] = useState<number | null>(null);
+  const [counting, setCounting] = useState(false);
+
+  // Count who it would reach as soon as the audience changes (a dry run, nothing is sent).
+  useEffect(() => {
+    if (kind !== "all" && !value.trim()) {
+      setCount(null);
+      return;
+    }
+    let stale = false;
+    setCounting(true);
+    const t = setTimeout(() => {
+      api
+        .online<{ audience: number }>("POST", "/v1/campaigns", {
+          id: crypto.randomUUID(),
+          name: "count",
+          template: "count_only",
+          params: [],
+          audience: kind === "area" ? { kind, area: value } : kind === "category" ? { kind, category: value } : kind === "inactive" ? { kind, days: Number(value) || 60 } : { kind: "all" },
+          dry_run: true,
+        })
+        .then((r) => !stale && setCount(r.audience))
+        .catch(() => !stale && setCount(null))
+        .finally(() => !stale && setCounting(false));
+    }, 500);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [kind, value]);
 
   const load = useCallback(() => {
     api.online<Campaign[]>("GET", "/v1/campaigns").then(setCampaigns).catch(() => setCampaigns([]));
@@ -145,7 +191,24 @@ function Campaigns({ refreshKey, onMessage }: { refreshKey: number; onMessage: (
         customer). The template must be approved in Meta first. Customers can reply STOP to opt out. In parameters,{" "}
         <code>{"{name}"}</code> becomes the customer's name.
       </p>
-      <form onSubmit={(e) => void send(e, false)}>
+      <div className="chips" role="group" aria-label="Campaign ideas">
+        {CAMPAIGN_IDEAS.map((i) => (
+          <button
+            key={i.template}
+            type="button"
+            className={`chip ${template === i.template ? "on" : ""}`}
+            aria-pressed={template === i.template}
+            onClick={() => {
+              setTemplate(i.template);
+              setParams(i.params);
+              if (!name.trim()) setName(i.label);
+            }}
+          >
+            {i.label}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={(e) => void send(e, false)} className="campaign-form">
         <div className="grid">
           <label>
             Campaign name
@@ -176,12 +239,23 @@ function Campaigns({ refreshKey, onMessage }: { refreshKey: number; onMessage: (
             </label>
           )}
         </div>
-        {count !== null && <p>This campaign would reach {count} customer(s).</p>}
+        <div className="wa-preview" aria-label="Message preview">
+          <div className="wa-bubble">
+            <small className="wa-template">{template || "template"}</small>
+            {previewParams(params, "Ali Raza").map((p, i) => (
+              <span key={i} className="wa-param">
+                <em>{CAMPAIGN_IDEAS.find((x) => x.template === template)?.blanks[i] ?? `blank ${i + 1}`}:</em> {p}
+              </span>
+            ))}
+            {previewParams(params, "").length === 0 && <span className="hint">No parameters.</span>}
+            <small className="wa-foot">Reply STOP to stop offers · 10:30 ✓✓</small>
+          </div>
+          <p aria-live="polite" className="reach">
+            {counting ? "Counting…" : count === null ? "Fill in who to send to." : <>Reaches <strong>{count}</strong> customer{count === 1 ? "" : "s"} who agreed to offers.</>}
+          </p>
+        </div>
         <div className="actions">
-          <button type="button" className="secondary" onClick={(e) => void send(e, true)}>
-            Count recipients
-          </button>
-          <button type="submit">Send campaign</button>
+          <button type="submit" disabled={count === 0}>Send campaign{count ? ` to ${count}` : ""}</button>
         </div>
       </form>
       <table>
@@ -193,6 +267,7 @@ function Campaigns({ refreshKey, onMessage }: { refreshKey: number; onMessage: (
             <th>Queued</th>
             <th>Sent</th>
             <th>Failed</th>
+            <th>Delivered</th>
           </tr>
         </thead>
         <tbody>
@@ -204,11 +279,16 @@ function Campaigns({ refreshKey, onMessage }: { refreshKey: number; onMessage: (
               <td>{c.queued}</td>
               <td>{c.sent}</td>
               <td className={c.failed > 0 ? "owes" : ""}>{c.failed}</td>
+              <td>
+                <span className="mini-bar" role="img" aria-label={`${c.queued ? Math.round((c.sent / c.queued) * 100) : 0}% sent`}>
+                  <span style={{ width: `${c.queued ? Math.round((c.sent / c.queued) * 100) : 0}%` }} />
+                </span>
+              </td>
             </tr>
           ))}
           {campaigns.length === 0 && (
             <tr>
-              <td colSpan={6} className="empty">
+              <td colSpan={7} className="empty">
                 No campaigns yet.
               </td>
             </tr>
