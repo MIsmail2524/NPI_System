@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import 'api.dart';
 import 'money.dart';
+import 'tool_motion.dart';
 
 String friendlyError(Object e) =>
     e is ApiException ? e.toString() : 'No connection. Pull down to try again.';
@@ -93,7 +96,7 @@ class _LoadedState<T> extends State<Loaded<T>> {
             children.add(
               const Padding(
                 padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: ToolLoader()),
               ),
             );
           } else if (snap.data!.isEmpty) {
@@ -476,6 +479,7 @@ class _ShopTabState extends State<ShopTab> {
     );
     if (sent == true && mounted) {
       setState(_cart.clear);
+      unawaited(showSavedBurst(context, 'Order sent'));
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(

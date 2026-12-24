@@ -3,6 +3,7 @@ import { api, Order, OrderStatus } from "./api";
 import { Confirm, FormDialog } from "./fields";
 import { formatPhone } from "./money";
 import { CustomerLink } from "./table";
+import { ToolSpinner } from "./ToolMotion";
 import { friendly, useToast } from "./toast";
 
 type View = "active" | "delivered" | "fulfilled" | "cancelled";
@@ -107,7 +108,11 @@ export function Orders({ refreshKey }: { refreshKey: number }) {
           ⚠ {error}
         </p>
       )}
-      {orders === null && <p className="empty">Loading orders…</p>}
+      {orders === null && (
+        <p className="empty">
+          <ToolSpinner label="Loading orders…" />
+        </p>
+      )}
       {orders?.length === 0 && !error && (
         <p className="empty">
           {view === "active" ? "No orders waiting. New orders from agents, customers and the website appear here." : "Nothing here yet."}

@@ -46,7 +46,16 @@ function ToastView({ toast, onClose }: { toast: Toast; onClose: () => void }) {
   return (
     <div className={`toast ${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"}>
       <span className="toast-icon" aria-hidden="true">
-        {toast.kind === "ok" ? "✓" : toast.kind === "warn" ? "!" : "✕"}
+        {toast.kind === "ok" ? (
+          // A tick that draws itself: the save is done.
+          <svg className="toast-tick" viewBox="0 0 24 24">
+            <path d="M6.5 12.5l3.6 3.6L17.5 8.7" />
+          </svg>
+        ) : toast.kind === "warn" ? (
+          "!"
+        ) : (
+          "✕"
+        )}
       </span>
       <span className="toast-text">{toast.text}</span>
       {toast.action && (
