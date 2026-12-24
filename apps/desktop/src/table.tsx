@@ -101,3 +101,18 @@ export function rangeFor(preset: "today" | "7d" | "30d" | "month", now = new Dat
       return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to };
   }
 }
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago", or the date. */
+export function timeAgo(iso: string | null | undefined, now = Date.now()): string {
+  if (!iso) return "never";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "never";
+  const min = Math.floor((now - t) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d} day${d === 1 ? "" : "s"} ago`;
+  return iso.slice(0, 10);
+}
