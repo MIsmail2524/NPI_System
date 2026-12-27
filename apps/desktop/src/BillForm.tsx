@@ -1,3 +1,4 @@
+import { L, t } from "./i18n";
 import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, Customer, PackUnit, Product } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
@@ -147,7 +148,9 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
     <>
       {held.length > 0 && (
         <div className="held-bar" role="region" aria-label="Bills on hold">
-          <span className="held-title">On hold</span>
+          <span className="held-title">
+            <L>On hold</L>
+          </span>
           {held.map((b) => (
             <button key={b.id} type="button" className="held-chip" onClick={() => resume(b.id)} title={`Bring back the bill for ${b.label}`}>
               <strong>{b.label}</strong>
@@ -432,12 +435,14 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
               {new Date(restored.savedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}). Prices are as they were then.
             </span>
             <button type="button" className="secondary" onClick={() => setConfirmClear(true)}>
-              Start a new bill
+              <L>Start a new bill</L>
             </button>
           </div>
         )}
         <div className="scan">
-          <label htmlFor="scan">Scan barcode or type item name / code</label>
+          <label htmlFor="scan">
+            <L>Scan barcode or type item name / code</L>
+          </label>
           <div className="scan-box">
             <input
               id="scan"
@@ -489,7 +494,7 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
               onClick={() => addFree(query.trim() || "")}
               title="Sell something that is not in the product list (Ctrl+Enter in the box)"
             >
-              + Item not in list
+              <L>+ Item not in list</L>
             </button>
           </div>
         </div>
@@ -497,7 +502,9 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
 
         {rows.length === 0 ? (
           <div className="empty-cart">
-            <p>No items yet.</p>
+            <p>
+              <L>No items yet.</L>
+            </p>
             <p className="hint">Scan a barcode, or type part of a name and press Enter.</p>
           </div>
         ) : (
@@ -509,14 +516,24 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
           <table className="cart">
             <thead>
               <tr>
-                <th>Item</th>
-                <th>Qty</th>
-                <th>Unit</th>
-                <th>Price</th>
                 <th>
-                  Discount <small className="th-hint">optional</small>
+                  <L>Item</L>
                 </th>
-                <th className="num">Amount</th>
+                <th>
+                  <L>Qty</L>
+                </th>
+                <th>
+                  <L>Unit</L>
+                </th>
+                <th>
+                  <L>Price</L>
+                </th>
+                <th>
+                  <L>Discount</L> <small className="th-hint">optional</small>
+                </th>
+                <th className="num">
+                  <L>Amount</L>
+                </th>
                 <th aria-label="Remove" />
               </tr>
             </thead>
@@ -638,7 +655,7 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
             </button>
           </div>
         )}
-        <CustomerPicker label="Customer (for udhaar)" value={customer} onChange={setCustomer} />
+        <CustomerPicker label={t("Customer (for udhaar)")} value={customer} onChange={setCustomer} />
         {!customer &&
           (walkIn ? (
             <div className="walk-in">
@@ -659,7 +676,9 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
 
         <dl className="sum">
           <div>
-            <dt>Items</dt>
+            <dt>
+              <L>Items</L>
+            </dt>
             <dd>{gross === null ? "—" : formatPaisa(gross)}</dd>
           </div>
           {itemDiscounts > 0 && (
@@ -670,7 +689,9 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
           )}
         </dl>
         <div className={`field bill-discount${billProblem ? " has-error" : ""}`}>
-          <label htmlFor="bill-discount">Discount on whole bill (optional)</label>
+          <label htmlFor="bill-discount">
+            <L>Discount on whole bill (optional)</L>
+          </label>
           <div className="row-between">
             <DiscountInput
               id="bill-discount"
@@ -690,13 +711,15 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
           )}
         </div>
         <div className="grand" aria-live="polite">
-          <span>Total</span>
+          <span>
+            <L>Total</L>
+          </span>
           <strong>{net === null ? "—" : formatPaisa(net)}</strong>
         </div>
 
         <div className={`field${cashProblem ? " has-error" : ""}`}>
           <label htmlFor="cash">
-            Cash received {customer && <small className="inline-hint">empty = all on udhaar</small>}
+            <L>Cash received</L> {customer && <small className="inline-hint">empty = all on udhaar</small>}
           </label>
           <MoneyInput
             id="cash"
@@ -709,18 +732,20 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
           {cashProblem && <small className="field-error">{cashProblem}</small>}
         </div>
         <div className={`field${bankProblem ? " has-error" : ""}`}>
-          <label htmlFor="bank">Card / bank / JazzCash</label>
+          <label htmlFor="bank">
+            <L>Card / bank / JazzCash</L>
+          </label>
           <MoneyInput id="bank" aria-invalid={!!bankProblem} placeholder="0" value={bank} onChange={(v) => setBank(cleanMoney(v))} />
           {bankProblem && <small className="field-error">{bankProblem}</small>}
         </div>
         {change > 0 && (
           <div className="change" aria-live="polite">
-            Give back <strong>{formatPaisa(change)}</strong>
+            <L>Give back</L> <strong>{formatPaisa(change)}</strong>
           </div>
         )}
         {onAccount !== null && onAccount > 0 && customer && (
           <div className="udhaar" aria-live="polite">
-            On udhaar: <strong>{formatPaisa(onAccount)}</strong>
+            <L>On udhaar:</L> <strong>{formatPaisa(onAccount)}</strong>
             <small>New balance {formatPaisa(customer.balance + onAccount)}</small>
           </div>
         )}
@@ -733,17 +758,17 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
           </ul>
         )}
         <button type="button" className="big-button" aria-disabled={busy || blocked.length > 0} disabled={busy || rows.length === 0} onClick={() => void save(false)}>
-          {busy ? "Saving…" : "Save bill"} <kbd>F10</kbd>
+          {busy ? t("Saving…") : <L>Save bill</L>} <kbd>F10</kbd>
         </button>
         <div className="pay-actions">
           <button type="button" className="secondary" disabled={busy || rows.length === 0} onClick={() => void save(true)}>
-            Save & print <kbd>Ctrl+P</kbd>
+            <L>Save & print</L> <kbd>Ctrl+P</kbd>
           </button>
           <button type="button" className="secondary" disabled={busy || rows.length === 0} onClick={onHold} title="Keep this bill aside and serve the next customer">
-            Hold bill
+            <L>Hold bill</L>
           </button>
           <button type="button" className="secondary" disabled={rows.length === 0} onClick={() => setConfirmClear(true)}>
-            Clear bill
+            <L>Clear bill</L>
           </button>
         </div>
       </aside>

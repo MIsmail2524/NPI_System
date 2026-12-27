@@ -1,3 +1,4 @@
+import { L, t } from "./i18n";
 import { useEffect, useState } from "react";
 import { api, Dashboard, DayTotals, DueItem, Order, Session } from "./api";
 import { Skeleton } from "./fields";
@@ -52,30 +53,36 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
   return (
     <div className="home">
       <h1>
-        {greeting()}, {session.user_name.split(" ")[0]}
+        {t(greeting())}, {session.user_name.split(" ")[0]}
       </h1>
       <p className="hint">
         {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })} · counter {session.bill_prefix}
       </p>
 
       <section aria-label="Daily jobs" className="task-grid">
-        {tasks.map((t) => (
-          <button key={t.id} className="task" onClick={() => go(t.id)}>
-            {TASK_ICON[t.id] && (
+        {tasks.map((task) => (
+          <button key={task.id} className="task" onClick={() => go(task.id)}>
+            {TASK_ICON[task.id] && (
               <span className="task-icon" aria-hidden="true">
-                <Icon name={TASK_ICON[t.id] as IconName} />
+                <Icon name={TASK_ICON[task.id] as IconName} />
               </span>
             )}
-            <span className="task-label">{t.label}</span>
-            <span className="task-hint">{t.hint}</span>
-            {t.key && <kbd>{t.key}</kbd>}
+            <span className="task-label">
+              <L>{task.label}</L>
+            </span>
+            <span className="task-hint">
+              <L>{task.hint}</L>
+            </span>
+            {task.key && <kbd>{task.key}</kbd>}
           </button>
         ))}
       </section>
 
       {attention.length > 0 && (
         <section className="card attention" aria-label="Needs attention">
-          <h2>Needs attention</h2>
+          <h2>
+            <L>Needs attention</L>
+          </h2>
           <ul>
             {attention.map((a) => (
               <li key={a.text}>
@@ -90,7 +97,9 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
 
       {counter && (
         <section aria-label="Today" className="card">
-          <h2>Today</h2>
+          <h2>
+            <L>Today</L>
+          </h2>
           {offline && !today ? (
             <p className="hint">Today's figures need an internet connection. Sales and payments still save on this computer.</p>
           ) : today ? (
@@ -114,7 +123,9 @@ export function Home({ session, refreshKey, go }: { session: Session; refreshKey
 function Figure({ label, value, sub }: { label: string; value: number; sub?: string }) {
   return (
     <div className="tile">
-      <small>{label}</small>
+      <small>
+        <L>{label}</L>
+      </small>
       <strong>{formatPaisa(value)}</strong>
       {sub && <small>{sub}</small>}
     </div>

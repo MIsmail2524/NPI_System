@@ -13,6 +13,7 @@ import { Login } from "./Login";
 import { Marketing } from "./Marketing";
 import { Messages } from "./Messages";
 import { allItems, HOME, menuFor, Screen, screenForKey } from "./nav";
+import { L, t } from "./i18n";
 import { Palette, PaletteChoice } from "./Palette";
 import { Operations } from "./Operations";
 import { Orders } from "./Orders";
@@ -138,7 +139,7 @@ function App() {
 
   const menu = menuFor(session.role);
   const current = allItems(session.role).find((i) => i.id === screen) ?? HOME;
-  document.title = `${current.label} · RetailOS`;
+  document.title = `${t(current.label)} · RetailOS`;
   const pending = status?.pending ?? 0;
   const syncKind = sync.kind === "ok" && pending > 0 ? "busy" : sync.kind;
   const syncText = sync.kind === "ok" && pending > 0 ? `${pending} waiting to sync` : sync.text;
@@ -156,7 +157,7 @@ function App() {
             <div key={g.label} className="group">
               <div className="group-label">
                 <Icon name={g.icon} />
-                {g.label}
+                <L>{g.label}</L>
               </div>
               {g.items.map((i) => (
                 <MenuButton key={i.id} item={i} active={screen === i.id} onClick={() => go(i.id)} />
@@ -165,19 +166,25 @@ function App() {
           ))}
         </nav>
         <button className="help-link" onClick={() => setHelp(true)}>
-          Keyboard keys <kbd>F1</kbd>
+          <L>Keyboard keys</L> <kbd>F1</kbd>
         </button>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
           <div>
-            <h1 id="page-title" className="page-title">{current.label}</h1>
-            {current.id !== "home" && <p className="page-hint">{current.hint}</p>}
+            <h1 id="page-title" className="page-title">
+              <L>{current.label}</L>
+            </h1>
+            {current.id !== "home" && (
+              <p className="page-hint">
+                <L>{current.hint}</L>
+              </p>
+            )}
           </div>
           <div className="topbar-right">
             <button type="button" className="find-anything" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
-              🔍 Find anything <kbd>Ctrl K</kbd>
+              🔍 <L>Find anything</L> <kbd>Ctrl K</kbd>
             </button>
             <button className={`sync-pill ${syncKind}`} onClick={() => void syncNow()} title="Sync now (F5)">
               <span className="dot" aria-hidden="true" />
@@ -200,7 +207,7 @@ function App() {
                     setScreen("home");
                   }}
                 >
-                  Log out
+                  <L>Log out</L>
                 </button>
               </div>
             </details>
@@ -296,7 +303,9 @@ function MenuButton({
       onClick={onClick}
     >
       {icon && <Icon name={icon} />}
-      <span>{item.label}</span>
+      <span>
+        <L>{item.label}</L>
+      </span>
       {item.key && <kbd>{item.key}</kbd>}
     </button>
   );
@@ -319,14 +328,18 @@ function KeysHelp({ role, onClose }: { role: string; onClose: () => void }) {
                 <td>
                   <kbd>{i.key}</kbd>
                 </td>
-                <td>{i.label}</td>
+                <td>
+                  <L>{i.label}</L>
+                </td>
               </tr>
             ))}
             <tr>
               <td>
                 <kbd>F5</kbd>
               </td>
-              <td>Sync now</td>
+              <td>
+                <L>Sync now</L>
+              </td>
             </tr>
             <tr>
               <td>

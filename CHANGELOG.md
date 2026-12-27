@@ -4,6 +4,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 ### Added
+- Language on the desktop: English, Urdu (right to left), or both together (English with Urdu under it), chosen on the sign-in card or in Display; menu, home, sign-in, New sale, customers, quotations, special orders and settings translated; Ctrl+K finds screens by Urdu words; a test fails if a menu screen has no Urdu name.
 - Quotations and special orders (`docs/plan/phase-12-quotes-special-orders.md`, migration 18): quotations with server-computed totals, validity, steps, WhatsApp `quotation_sent`, print, copy as new, and "Bill it" into New sale at the quoted prices (marked billed with the bill number on save); special orders from asked for → ordered (supplier, expected date) → arrived → collected with WhatsApp `special_order_ordered` / `special_order_arrived`. Neither writes to the ledger or stock.
 - From a review of other retail software (`docs/research/09-competitor-review.md`): Hold bill (up to 10 bills on hold per computer, resume swaps with the bill on screen), line and piece count above the cart, and "Remind on WhatsApp" on the customer screen (Urdu or English message with the balance, copied to paste from the shop's phone).
 - Products, Staff and Settings: stock chips and sorting, profit and markup per unit with price-from-markup buttons, pack price, copy as new; staff role cards, password strength and easy password maker, device last seen; live receipt preview, ordered shop / godown list, discount slider and an unsaved-changes bar.

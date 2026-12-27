@@ -1,3 +1,4 @@
+import { L } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, Customer, Supplier } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
@@ -63,13 +64,15 @@ export function SpecialOrders({ refreshKey }: { refreshKey: number }) {
     <section className="reports special-orders">
       <div className="card wide">
         <div className="card-head">
-          <h2>Special orders</h2>
+          <h2>
+            <L>Special orders</L>
+          </h2>
           <div className="actions">
             <label className="check">
               <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show old ones too
             </label>
             <button type="button" onClick={() => setAdding(true)}>
-              + New special order
+              <L>+ New special order</L>
             </button>
           </div>
         </div>
@@ -101,7 +104,7 @@ export function SpecialOrders({ refreshKey }: { refreshKey: number }) {
           {columns.map((c) => (
             <section key={c.id} className="board-col" aria-label={c.label}>
               <h3>
-                {c.label} <span className="chip-count">{c.items.length}</span>
+                <L>{c.label}</L> <span className="chip-count">{c.items.length}</span>
               </h3>
               {c.items.map((o) => {
                 const next = nextSpecialStep(o.status);
@@ -125,7 +128,7 @@ export function SpecialOrders({ refreshKey }: { refreshKey: number }) {
                     <div className="actions">
                       {next && (
                         <button type="button" onClick={() => (next === "ordered" ? setOrdering(o) : void move(o, next))}>
-                          {NEXT_LABEL[next]}
+                          <L>{NEXT_LABEL[next]}</L>
                         </button>
                       )}
                       <button type="button" className="secondary" onClick={() => setCancelling(o)}>
