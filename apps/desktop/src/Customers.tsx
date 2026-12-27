@@ -20,6 +20,17 @@ const KIND_LABEL: Record<string, string> = {
   installment_payment: "Installment payment",
 };
 
+
+/** A polite udhaar reminder to paste into WhatsApp from the shop's own phone. */
+export function reminderText(lang: "en" | "ur", name: string, shop: string, balance: number, format: (p: number) => string): string {
+  const amount = format(balance);
+  const from = shop.trim() || (lang === "ur" ? "دکان" : "the shop");
+  if (lang === "ur") {
+    return `السلام علیکم ${name}،\n${from} کی طرف سے یاد دہانی: آپ کے ذمے ${amount} باقی ہیں۔\nبراہ کرم سہولت کے مطابق ادائیگی کر دیں۔ شکریہ`;
+  }
+  return `Assalam o Alaikum ${name},\nA friendly reminder from ${from}: ${amount} is due on your account.\nPlease pay when convenient. Thank you!`;
+}
+
 export function Customers({ refreshKey, onChanged, openId }: { refreshKey: number; onChanged: () => void; openId?: string }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<Customer[]>([]);
@@ -291,6 +302,7 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
           <strong className={customer.balance > 0 ? "owes" : ""}>{formatPaisa(Math.abs(customer.balance))}</strong>
         </div>
       </div>
+      {customer.balance > 0 && <ReminderCopy name={customer.name} balance={customer.balance} />}
 
       <form className="receive" onSubmit={receive} aria-label="Receive payment">
         <h3>Receive payment</h3>
@@ -456,5 +468,49 @@ function RecoverySchedule({ id }: { id: string }) {
       </button>
       {message && <span role="status">{message}</span>}
     </form>
+  );
+}
+
+/** Khata-style reminder: pick English or Urdu, copy, paste in WhatsApp. */
+function ReminderCopy({ name, balance }: { name: string; balance: number }) {
+  const [lang, setLang] = useState<"en" | "ur">("ur");
+  const [shop, setShop] = useState("");
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    api
+      .settings()
+      .then((s) => setShop((s.receipt_header ?? "").split("\n")[0] ?? ""))
+      .catch(() => setShop(""));
+  }, []);
+  const text = reminderText(lang, name, shop, balance, formatPaisa);
+  return (
+    <details className="reminder-copy">
+      <summary>Remind on WhatsApp</summary>
+      <div className="segmented small" role="radiogroup" aria-label="Language">
+        {(["ur", "en"] as const).map((l) => (
+          <button key={l} type="button" role="radio" aria-checked={lang === l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>
+            {l === "ur" ? "اردو" : "English"}
+          </button>
+        ))}
+      </div>
+      <p className="wa-bubble reminder-text" dir={lang === "ur" ? "rtl" : "ltr"} lang={lang}>
+        {text}
+      </p>
+      <button
+        type="button"
+        className="secondary"
+        onClick={() =>
+          navigator.clipboard
+            .writeText(text)
+            .then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1800);
+            })
+            .catch(() => setCopied(false))
+        }
+      >
+        <span aria-live="polite">{copied ? "✓ Copied: paste it in WhatsApp" : "Copy message"}</span>
+      </button>
+    </details>
   );
 }
