@@ -5,6 +5,7 @@ import { discountOff, DiscountUnit, splitPayment } from "./billMath";
 import { cleanMoney, Confirm, DiscountInput, MoneyInput, QtyStepper } from "./fields";
 import { formatPaisa, parseRupees, rupeeText } from "./money";
 import { friendly, useToast } from "./toast";
+import { cartCount, HeldBill, holdBill, loadHeld, MAX_HELD, storeHeld, takeHeld } from "./held";
 
 type Row = {
   key: number;
@@ -97,7 +98,71 @@ function storeDraft(d: Draft | null) {
 }
 
 /** Counter sale: scan or search on the left, payment on the right. */
+/** The counter with bills on hold: holding or resuming swaps the bill on screen. */
 export function BillForm({ onSaved }: { onSaved: () => void }) {
+  const toast = useToast();
+  const [held, setHeld] = useState<HeldBill<Draft>[]>(() => loadHeld<Draft>());
+  const [screenKey, setScreenKey] = useState(0);
+  const [resumed, setResumed] = useState<string | null>(null);
+
+  function hold() {
+    const d = loadDraft();
+    if (!d) return;
+    const who = d.customer?.name || d.walkInName.trim() || "Walk-in";
+    const bill: HeldBill<Draft> = {
+      id: crypto.randomUUID(),
+      label: who,
+      lines: d.rows.length,
+      heldAt: new Date().toISOString(),
+      draft: d,
+    };
+    const next = holdBill(held, bill);
+    if (!next) return toast("warn", `${MAX_HELD} bills are already on hold. Finish or clear one first.`);
+    setHeld(next);
+    storeHeld(next);
+    storeDraft(null);
+    setResumed(null);
+    setScreenKey((k) => k + 1);
+    toast("ok", `Bill for ${who} is on hold. Start the next customer.`);
+  }
+
+  function resume(id: string) {
+    const { bill, rest } = takeHeld(held, id);
+    if (!bill) return;
+    // The bill on screen (if any) goes on hold in its place, so nothing is lost.
+    const current = loadDraft();
+    const swapped = current
+      ? [{ id: crypto.randomUUID(), label: current.customer?.name || current.walkInName.trim() || "Walk-in", lines: current.rows.length, heldAt: new Date().toISOString(), draft: current }, ...rest]
+      : rest;
+    setHeld(swapped);
+    storeHeld(swapped);
+    storeDraft(bill.draft);
+    setResumed(bill.label);
+    setScreenKey((k) => k + 1);
+  }
+
+  return (
+    <>
+      {held.length > 0 && (
+        <div className="held-bar" role="region" aria-label="Bills on hold">
+          <span className="held-title">On hold</span>
+          {held.map((b) => (
+            <button key={b.id} type="button" className="held-chip" onClick={() => resume(b.id)} title={`Bring back the bill for ${b.label}`}>
+              <strong>{b.label}</strong>
+              <small>
+                {b.draft.rows[0]?.description || "item"}
+                {b.lines > 1 ? ` +${b.lines - 1} more` : ""} · {new Date(b.heldAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              </small>
+            </button>
+          ))}
+        </div>
+      )}
+      <BillScreen key={screenKey} onSaved={onSaved} onHold={hold} resumed={resumed} />
+    </>
+  );
+}
+
+function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold: () => void; resumed: string | null }) {
   const toast = useToast();
   // An unfinished bill (power cut, closed by mistake, another screen) comes back.
   const [restored] = useState<Draft | null>(loadDraft);
@@ -335,7 +400,14 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="pos" onKeyDown={onFormKey}>
       <section className="pos-items card" aria-label="Items">
-        {showRestored && restored && rows.length > 0 && (
+        {resumed && restored && rows.length > 0 && (
+          <div className="draft-banner resumed" role="status">
+            <span>
+              Bill for <strong>{resumed}</strong> is back from hold. Prices are as they were when it was held.
+            </span>
+          </div>
+        )}
+        {!resumed && showRestored && restored && rows.length > 0 && (
           <div className="draft-banner" role="status">
             <span>
               Unfinished bill brought back (last changed{" "}
@@ -411,6 +483,11 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
             <p className="hint">Scan a barcode, or type part of a name and press Enter.</p>
           </div>
         ) : (
+          <>
+          <p className="cart-count" aria-live="polite">
+            <strong>{cartCount(rows).lines}</strong> line{rows.length === 1 ? "" : "s"} · <strong>{cartCount(rows).pieces}</strong> piece
+            {cartCount(rows).pieces === 1 ? "" : "s"}
+          </p>
           <table className="cart">
             <thead>
               <tr>
@@ -518,6 +595,7 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
               })}
             </tbody>
           </table>
+          </>
         )}
       </section>
 
@@ -642,6 +720,9 @@ export function BillForm({ onSaved }: { onSaved: () => void }) {
         <div className="pay-actions">
           <button type="button" className="secondary" disabled={busy || rows.length === 0} onClick={() => void save(true)}>
             Save & print <kbd>Ctrl+P</kbd>
+          </button>
+          <button type="button" className="secondary" disabled={busy || rows.length === 0} onClick={onHold} title="Keep this bill aside and serve the next customer">
+            Hold bill
           </button>
           <button type="button" className="secondary" disabled={rows.length === 0} onClick={() => setConfirmClear(true)}>
             Clear bill
