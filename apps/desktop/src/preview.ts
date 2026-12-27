@@ -18,8 +18,8 @@ const totals = {
 };
 
 const customers = [
-  { id: "c1", name: "Hamza Traders", phone: "03011111111", area: "Saddar", balance: 900_000 },
-  { id: "c2", name: "Usman Khan", phone: "03022222222", area: "Saddar", balance: 0 },
+  { id: "c1", name: "Hamza Traders", name_ur: "حمزہ ٹریڈرز", phone: "03011111111", area: "Saddar", balance: 900_000 },
+  { id: "c2", name: "Usman Khan", name_ur: "عثمان خان", phone: "03022222222", area: "Saddar", balance: 0 },
   { id: "c3", name: "Farah Ahmed", phone: "03033333333", area: "Gulshan", balance: 125_000 },
   { id: "c4", name: "Zubair Electric", phone: "03044444444", area: "Gulshan", balance: -20_000 },
 ];
@@ -34,6 +34,7 @@ const products = [
 ].map(([pid, name, code, category, price, stock, pack]) => ({
   id: pid,
   name,
+  name_ur: ({ p1: "دروازے کا قبضہ 4 انچ", p3: "پی وی سی پائپ آدھا انچ", p4: "پانی کی ٹونٹی (کروم)" } as Record<string, string>)[pid as string] ?? null,
   code,
   category,
   base_unit: "pc",
@@ -142,10 +143,15 @@ export async function previewInvoke(cmd: string, args: Record<string, unknown> =
       return [];
     case "search_customers": {
       const q = String(args.query ?? "").toLowerCase();
-      return customers.filter((c) => c.name.toLowerCase().includes(q));
+      return customers.filter((c) => c.name.toLowerCase().includes(q) || (c.name_ur ?? "").includes(q));
     }
     case "customer":
       return customers.find((c) => c.id === args.id) ?? null;
+    case "set_customer_urdu_name": {
+      const c = customers.find((x) => x.id === args.id) as { name_ur?: string | null } | undefined;
+      if (c) c.name_ur = String(args.nameUr ?? "").trim() || null;
+      return null;
+    }
     case "statement":
       return [
         { id: id(), kind: "bill", occurred_at: `${today}T09:30:00Z`, delta: 1_050_000, running_balance: 1_050_000, synced: true },
@@ -153,12 +159,12 @@ export async function previewInvoke(cmd: string, args: Record<string, unknown> =
       ];
     case "search_products": {
       const q = String(args.query ?? "").toLowerCase();
-      return products.filter((p) => `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q));
+      return products.filter((p) => `${p.name} ${p.name_ur ?? ""} ${p.code} ${p.category}`.toLowerCase().includes(q));
     }
     case "find_products": {
       const q = String(args.query ?? "").toLowerCase();
       const c = args.category as string | null;
-      return products.filter((p) => (!c || p.category === c) && `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q));
+      return products.filter((p) => (!c || p.category === c) && `${p.name} ${p.name_ur ?? ""} ${p.code} ${p.category}`.toLowerCase().includes(q));
     }
     case "product_categories":
       return [...new Set(products.map((p) => p.category as string))].sort();

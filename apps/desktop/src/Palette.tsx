@@ -3,7 +3,7 @@ import { api, Customer, Product } from "./api";
 import { useDialogFocus } from "./fields";
 import { formatPaisa, formatPhone } from "./money";
 import { NavItem, Screen } from "./nav";
-import { t, urdu } from "./i18n";
+import { nameText, t, urdu } from "./i18n";
 
 export type PaletteChoice =
   | { kind: "screen"; screen: Screen }
@@ -69,7 +69,7 @@ export function Palette({ items, onChoose, onClose }: { items: NavItem[]; onChoo
       out.push({
         key: `c-${c.id}`,
         group: "Customers",
-        title: c.name,
+        title: nameText(c.name, c.name_ur),
         detail: [c.phone ? formatPhone(c.phone) : "", c.area ?? "", c.balance > 0 ? `owes ${formatPaisa(c.balance)}` : c.balance < 0 ? `advance ${formatPaisa(-c.balance)}` : "clear"].filter(Boolean).join(" · "),
         choice: { kind: "customer", id: c.id },
       });
@@ -78,7 +78,7 @@ export function Palette({ items, onChoose, onClose }: { items: NavItem[]; onChoo
       out.push({
         key: `p-${p.id}`,
         group: "Products",
-        title: p.name,
+        title: nameText(p.name, p.name_ur),
         detail: [p.code ?? "", formatPaisa(p.retail_price), `${p.stock} ${p.base_unit} in stock`].filter(Boolean).join(" · "),
         choice: { kind: "product", query: p.code ?? p.name },
       });

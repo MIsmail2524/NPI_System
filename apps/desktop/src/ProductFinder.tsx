@@ -1,3 +1,4 @@
+import { Name } from "./i18n";
 import { KeyboardEvent, useEffect, useState } from "react";
 import { api, Product } from "./api";
 import { formatPaisa } from "./money";
@@ -108,7 +109,7 @@ export function ProductFinder({
             <li key={p.id} role="option" aria-selected={i === highlight}>
               <button type="button" className={i === highlight ? "hl" : ""} onClick={() => pick(p)}>
                 <span>
-                  {p.name} <small>{[p.code, p.category].filter(Boolean).join(" · ")}</small>
+                  <Name en={p.name} ur={p.name_ur} /> <small>{[p.code, p.category].filter(Boolean).join(" · ")}</small>
                 </span>
                 <span className="num">
                   {showPrice && <>{formatPaisa(p.retail_price)} </>}

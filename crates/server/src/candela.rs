@@ -777,6 +777,7 @@ fn plan(dir: &Path, shop: Uuid, report: &mut CandelaReport) -> Result<Plan, Admi
                     Some("0" | "false" | "inactive" | "n")
                 ),
                 reorder_level: None,
+                name_ur: None,
             };
             if let Some(c) = &code {
                 code_to_product.insert(c.clone(), id);

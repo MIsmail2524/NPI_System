@@ -86,6 +86,34 @@ export function L({ children }: { children: string }): ReactNode {
   );
 }
 
+/** A customer's or product's name as text: English, Urdu (when given) or both. */
+export function nameText(en: string, ur: string | null | undefined, lang: Lang = current): string {
+  const u = ur?.trim();
+  if (!u || lang === "en") return en;
+  return lang === "ur" ? u : `${en} · ${u}`;
+}
+
+/** A customer's or product's name on screen, following the language choice. */
+export function Name({ en, ur }: { en: string; ur?: string | null }): ReactNode {
+  const lang = useLang();
+  const u = ur?.trim();
+  if (!u || lang === "en") return en;
+  if (lang === "ur")
+    return (
+      <span lang="ur" dir="rtl" title={en}>
+        {u}
+      </span>
+    );
+  return (
+    <span className="bi">
+      <span className="bi-en">{en}</span>
+      <span className="bi-ur" lang="ur" dir="rtl">
+        {u}
+      </span>
+    </span>
+  );
+}
+
 export const LANG_CHOICES: [Lang, string][] = [
   ["en", "English"],
   ["ur", "اردو"],
@@ -217,6 +245,8 @@ export const UR: Record<string, string> = {
   "Remind on WhatsApp": "واٹس ایپ پر یاد دلائیں",
   "Copy message": "پیغام کاپی کریں",
   "Choose a customer": "گاہک منتخب کریں",
+  "Name in Urdu": "اردو میں نام",
+  "Add Urdu name": "اردو نام شامل کریں",
   // Quotations and special orders
   "New quotation": "نئی کوٹیشن",
   "Save quotation": "کوٹیشن محفوظ کریں",

@@ -1,4 +1,4 @@
-import { L, t } from "./i18n";
+import { L, Name, t } from "./i18n";
 import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api, Customer, PackUnit, Product } from "./api";
 import { CustomerPicker } from "./CustomerPicker";
@@ -471,7 +471,7 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
                       onClick={() => addProduct(p)}
                     >
                       <span>
-                        {p.name} <small>{[p.code, p.category].filter(Boolean).join(" · ")}</small>
+                        <Name en={p.name} ur={p.name_ur} /> <small>{[p.code, p.category].filter(Boolean).join(" · ")}</small>
                       </span>
                       <span className="num">
                         {formatPaisa(p.retail_price)}{" "}
@@ -548,7 +548,9 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
                   >
                     <td>
                       {r.product ? (
-                        <strong>{r.description}</strong>
+                        <strong>
+                          <Name en={r.description} ur={r.product?.name_ur} />
+                        </strong>
                       ) : (
                         <input
                           aria-label="Item name"

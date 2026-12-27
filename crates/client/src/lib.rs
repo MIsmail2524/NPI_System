@@ -59,6 +59,9 @@ pub struct CustomerInput {
     /// Marketing consent; `None` keeps the current answer.
     #[serde(default)]
     pub marketing_opt_in: Option<bool>,
+    /// Name in Urdu; `None` keeps the saved one, empty clears it.
+    #[serde(default)]
+    pub name_ur: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -203,6 +206,9 @@ impl Client {
         if name.is_empty() || name.chars().count() > 200 {
             return Err(ClientError::Invalid("customer name is required".into()));
         }
+        if !retailos_core::sync::valid_urdu_name(input.name_ur.as_deref()) {
+            return Err(ClientError::Invalid("Urdu name is too long".into()));
+        }
         let id = input.id.unwrap_or_else(Uuid::now_v7);
         let clean = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
         self.record(Mutation::CustomerUpsert(CustomerData {
@@ -221,8 +227,25 @@ impl Client {
             recovery_amount: input.recovery_amount.filter(|a| *a > 0),
             recovery_anchor: input.recovery_anchor,
             marketing_opt_in: input.marketing_opt_in,
+            // Sent even when empty, so clearing the Urdu name reaches the server.
+            name_ur: input.name_ur.map(|n| n.trim().to_owned()),
         }))?;
         Ok(id)
+    }
+
+    /// Give an existing customer an Urdu name (empty clears it); every other
+    /// detail is sent as this device has it, so nothing else changes.
+    pub fn set_customer_urdu_name(&self, id: Uuid, name_ur: &str) -> ClientResult<()> {
+        let name_ur = name_ur.trim();
+        if !retailos_core::sync::valid_urdu_name(Some(name_ur)) {
+            return Err(ClientError::Invalid("Urdu name is too long".into()));
+        }
+        let mut data = self
+            .store()?
+            .customer_data(id)?
+            .ok_or_else(|| ClientError::Invalid("unknown customer".into()))?;
+        data.name_ur = Some(name_ur.to_owned());
+        self.record(Mutation::CustomerUpsert(data))
     }
 
     pub fn record_payment(&self, customer_id: Uuid, amount: i64) -> ClientResult<Uuid> {
@@ -416,6 +439,7 @@ impl Client {
             product.id = Uuid::now_v7();
         }
         product.name = product.name.trim().to_owned();
+        product.name_ur = product.name_ur.map(|n| n.trim().to_owned());
         product.barcodes = product
             .barcodes
             .iter()

@@ -19,6 +19,8 @@ export type SyncReport = { pushed: number; rejected: number; pulled: number; cur
 export type Customer = {
   id: string;
   name: string;
+  /** Name in Urdu, if given. */
+  name_ur?: string | null;
   phone: string | null;
   area: string | null;
   balance: number;
@@ -47,6 +49,8 @@ export type CustomerInput = {
   recovery_amount?: number | null;
   recovery_anchor?: string | null;
   marketing_opt_in?: boolean | null;
+  /** Name in Urdu; empty clears it. */
+  name_ur?: string | null;
 };
 export type BillLine = {
   product_id: string | null;
@@ -72,6 +76,8 @@ export type PackUnit = { name: string; factor: number; price: number | null };
 export type Product = {
   id: string;
   name: string;
+  /** Name in Urdu, if given. */
+  name_ur?: string | null;
   code: string | null;
   category: string | null;
   base_unit: string;
@@ -167,6 +173,7 @@ export const api = {
   syncNow: () => invoke<SyncReport>("sync_now"),
   searchCustomers: (query: string) => invoke<Customer[]>("search_customers", { query }),
   customer: (id: string) => invoke<Customer | null>("customer", { id }),
+  setCustomerUrduName: (id: string, nameUr: string) => invoke<void>("set_customer_urdu_name", { id, nameUr }),
   statement: (id: string) => invoke<StatementLine[]>("statement", { id }),
   sales: (query: string, unpaidOnly: boolean) => invoke<SaleRow[]>("sales", { query, unpaidOnly }),
   saveCustomer: (input: CustomerInput) => invoke<string>("save_customer", { input }),

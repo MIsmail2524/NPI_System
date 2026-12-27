@@ -619,6 +619,8 @@ pub struct ShopProduct {
     pub id: Uuid,
     pub code: Option<String>,
     pub name: String,
+    /// Name in Urdu, if the shop gave one.
+    pub name_ur: Option<String>,
     pub category: Option<String>,
     pub unit: String,
     /// The customer's price in paisa (wholesale for trade customers).
@@ -646,7 +648,7 @@ pub async fn shop_products(
     }
     let mut tx = state.begin_tenant(me.tenant_id).await?;
     let rows = sqlx::query_as(
-        "SELECT p.id, p.sku AS code, p.name, p.category, p.base_unit AS unit,
+        "SELECT p.id, p.sku AS code, p.name, p.name_ur, p.category, p.base_unit AS unit,
                 CASE WHEN c.price_tier = 'wholesale' AND p.wholesale_price IS NOT NULL
                      THEN p.wholesale_price ELSE p.retail_price END AS price,
                 coalesce(s.quantity, 0) > 0 AS in_stock
@@ -654,7 +656,8 @@ pub async fn shop_products(
            JOIN customers c ON c.id = $1
            LEFT JOIN stock_balances s ON s.product_id = p.id
           WHERE p.active
-            AND ($2 = '' OR p.name ILIKE '%' || $2 || '%' OR p.sku = $2)
+            AND ($2 = '' OR p.name ILIKE '%' || $2 || '%' OR p.name_ur ILIKE '%' || $2 || '%'
+                 OR p.sku = $2)
             AND ($3::text IS NULL OR p.category = $3)
           ORDER BY p.category NULLS LAST, p.name LIMIT 200",
     )

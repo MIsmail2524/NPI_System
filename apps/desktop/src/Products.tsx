@@ -1,3 +1,4 @@
+import { L, Name } from "./i18n";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api, Product } from "./api";
 import { FormDialog, MoneyInput, QtyStepper } from "./fields";
@@ -10,6 +11,7 @@ export const NIL = "00000000-0000-0000-0000-000000000000";
 type Draft = {
   id: string;
   name: string;
+  nameUr: string;
   code: string;
   barcodes: string;
   category: string;
@@ -27,6 +29,7 @@ type Draft = {
 const empty: Draft = {
   id: NIL,
   name: "",
+  nameUr: "",
   code: "",
   barcodes: "",
   category: "",
@@ -46,6 +49,7 @@ function fromProduct(p: Product): Draft {
   return {
     id: p.id,
     name: p.name,
+    nameUr: p.name_ur ?? "",
     code: p.code ?? "",
     barcodes: "",
     category: p.category ?? "",
@@ -133,6 +137,8 @@ export function Products({ refreshKey, onChanged, initialQuery }: { refreshKey: 
       const id = await api.saveProduct({
         id: draft.id,
         name: draft.name,
+        // Sent even when empty, so clearing the Urdu name reaches other devices.
+        name_ur: draft.nameUr.trim(),
         code: draft.code.trim() || null,
         barcodes: draft.barcodes.split(",").map((b) => b.trim()).filter(Boolean),
         category: draft.category.trim() || null,
@@ -225,7 +231,9 @@ export function Products({ refreshKey, onChanged, initialQuery }: { refreshKey: 
               <li key={p.id} className={`${i === active ? "kbd-active" : ""} ${savedId === p.id ? "just-saved" : ""} ${draft?.id === p.id ? "open" : ""}`}>
                 <button onClick={() => open(fromProduct(p))} aria-current={draft?.id === p.id ? "true" : undefined}>
                   <span>
-                    <strong>{p.name}</strong>
+                    <strong>
+                      <Name en={p.name} ur={p.name_ur} />
+                    </strong>
                     <small>{[p.code, p.category, p.active ? "" : "inactive"].filter(Boolean).join(" · ")}</small>
                   </span>
                   <span>
@@ -262,6 +270,10 @@ export function Products({ refreshKey, onChanged, initialQuery }: { refreshKey: 
             </div>
             <div className="grid">
               <label>Name<input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+              <label>
+                <L>Name in Urdu</L>
+                <input lang="ur" dir="rtl" maxLength={200} placeholder="مثلاً دروازے کا قبضہ" value={draft.nameUr} onChange={(e) => setDraft({ ...draft, nameUr: e.target.value })} />
+              </label>
               <label>Item code<input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></label>
               <label>Extra barcodes (comma separated)<input value={draft.barcodes} onChange={(e) => setDraft({ ...draft, barcodes: e.target.value })} /></label>
               <label>

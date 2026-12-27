@@ -323,12 +323,15 @@ async fn apply(
             } else {
                 require(auth, STAFF)?;
             }
+            if !retailos_core::sync::valid_urdu_name(c.name_ur.as_deref()) {
+                return Err(reject("Urdu name is too long"));
+            }
             sqlx::query(
                 "INSERT INTO customers (id, tenant_id, name, phone, cnic, address, area, assigned_agent_id,
                                         code, phone2, city, allow_credit, recovery_frequency,
-                                        recovery_amount, recovery_anchor, marketing_opt_in)
+                                        recovery_amount, recovery_anchor, marketing_opt_in, name_ur)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, coalesce($12, true),
-                         $13, $14, $15, coalesce($16, false))
+                         $13, $14, $15, coalesce($16, false), nullif(btrim($17), ''))
                  ON CONFLICT (id) DO UPDATE SET
                      name = EXCLUDED.name, phone = EXCLUDED.phone, cnic = EXCLUDED.cnic,
                      address = EXCLUDED.address, area = EXCLUDED.area,
@@ -344,6 +347,9 @@ async fn apply(
                                             THEN customers.recovery_amount ELSE $14 END,
                      recovery_anchor = coalesce($15, customers.recovery_anchor),
                      marketing_opt_in = coalesce($16, customers.marketing_opt_in),
+                     -- Absent keeps the saved Urdu name; empty clears it.
+                     name_ur = CASE WHEN $17::text IS NULL THEN customers.name_ur
+                                    ELSE nullif(btrim($17), '') END,
                      updated_at = now()",
             )
             .bind(c.id)
@@ -362,6 +368,7 @@ async fn apply(
             .bind(c.recovery_amount)
             .bind(c.recovery_anchor)
             .bind(c.marketing_opt_in)
+            .bind(c.name_ur.as_deref())
             .execute(&mut *conn)
             .await?;
             Ok(Applied {
@@ -522,14 +529,17 @@ async fn apply(
             p.validate().map_err(|e| reject(e.to_string()))?;
             sqlx::query(
                 "INSERT INTO products (id, tenant_id, name, sku, category, base_unit, retail_price,
-                                       wholesale_price, cost_price, active, reorder_level)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, 0))
+                                       wholesale_price, cost_price, active, reorder_level, name_ur)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, 0), nullif(btrim($12), ''))
                  ON CONFLICT (id) DO UPDATE SET
                      name = EXCLUDED.name, sku = EXCLUDED.sku, category = EXCLUDED.category,
                      base_unit = EXCLUDED.base_unit, retail_price = EXCLUDED.retail_price,
                      wholesale_price = EXCLUDED.wholesale_price, cost_price = EXCLUDED.cost_price,
                      active = EXCLUDED.active,
-                     reorder_level = coalesce($11, products.reorder_level), updated_at = now()",
+                     reorder_level = coalesce($11, products.reorder_level),
+                     name_ur = CASE WHEN $12::text IS NULL THEN products.name_ur
+                                    ELSE nullif(btrim($12), '') END,
+                     updated_at = now()",
             )
             .bind(p.id)
             .bind(auth.tenant_id)
@@ -547,6 +557,7 @@ async fn apply(
             .bind(p.cost_price)
             .bind(p.active)
             .bind(p.reorder_level)
+            .bind(p.name_ur.as_deref())
             .execute(&mut *conn)
             .await?;
             sqlx::query("DELETE FROM product_barcodes WHERE product_id = $1")

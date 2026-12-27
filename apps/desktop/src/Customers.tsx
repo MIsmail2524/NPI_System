@@ -1,11 +1,11 @@
-import { L, t } from "./i18n";
+import { L, Name, t } from "./i18n";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { OldBills } from "./OldBills";
 import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
 import { checkPayment } from "./billMath";
 import { Avatar, BalanceBadge, EmptyState, Field, MoneyInput } from "./fields";
 import { formatPaisa, parseRupees, rupeeText, formatPhone } from "./money";
-import { friendly } from "./toast";
+import { friendly, useToast } from "./toast";
 
 const FREQUENCIES: [Frequency, string][] = [
   ["daily", "Daily"],
@@ -80,7 +80,9 @@ export function Customers({ refreshKey, onChanged, openId }: { refreshKey: numbe
               >
                 <Avatar name={c.name} />
                 <span className="grow">
-                  <strong>{c.name}</strong>
+                  <strong>
+                    <Name en={c.name} ur={c.name_ur} />
+                  </strong>
                   <small>{[formatPhone(c.phone), c.area].filter(Boolean).join(" · ")}</small>
                 </span>
                 <BalanceBadge balance={c.balance} />
@@ -120,6 +122,7 @@ export function Customers({ refreshKey, onChanged, openId }: { refreshKey: numbe
 
 function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
+  const [nameUr, setNameUr] = useState("");
   const [phone, setPhone] = useState("");
   const [cnic, setCnic] = useState("");
   const [area, setArea] = useState("");
@@ -153,6 +156,7 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
       onSaved(
         await api.saveCustomer({
           name, phone, cnic, area, address, code, phone2, city,
+          name_ur: nameUr.trim() || null,
           allow_credit: allowCredit,
           recovery_frequency: allowCredit ? frequency || null : null,
           recovery_amount: frequency ? amount : null,
@@ -174,6 +178,10 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
       <label>
         Name
         <input autoFocus required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        <L>Name in Urdu</L> <small className="th-hint">optional</small>
+        <input lang="ur" dir="rtl" maxLength={200} placeholder="مثلاً حمزہ ٹریڈرز" value={nameUr} onChange={(e) => setNameUr(e.target.value)} />
       </label>
       <Field label="Phone (for WhatsApp receipts)" error={phoneErr(phone)}>
         {(p) => <input {...p} inputMode="tel" placeholder="03001234567" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+\- ]/g, ""))} />}
@@ -297,7 +305,10 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
     <div className="card">
       <div className="customer-head">
         <div>
-          <h2>{customer.name}</h2>
+          <h2>
+            <Name en={customer.name} ur={customer.name_ur} />
+          </h2>
+          <UrduName id={customer.id} value={customer.name_ur ?? ""} onSaved={(v) => setCustomer({ ...customer, name_ur: v || null })} />
           <small>{[formatPhone(customer.phone), customer.area].filter(Boolean).join(" · ")}</small>
         </div>
         <div className="balance-box">
@@ -523,5 +534,52 @@ function ReminderCopy({ name, balance }: { name: string; balance: number }) {
         <span aria-live="polite">{copied ? "✓ Copied: paste it in WhatsApp" : <L>Copy message</L>}</span>
       </button>
     </details>
+  );
+}
+
+/** Give a customer an Urdu name (or change / clear it) without touching anything else. */
+function UrduName({ id, value, onSaved }: { id: string; value: string; onSaved: (v: string) => void }) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value);
+  if (!editing)
+    return (
+      <button type="button" className="link urdu-name-edit" onClick={() => { setText(value); setEditing(true); }}>
+        {value ? "✎ اردو نام" : <L>Add Urdu name</L>}
+      </button>
+    );
+  return (
+    <form
+      className="urdu-name-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        api
+          .setCustomerUrduName(id, text)
+          .then(() => {
+            onSaved(text.trim());
+            setEditing(false);
+            toast("ok", text.trim() ? `Urdu name saved: ${text.trim()}` : "Urdu name removed.");
+          })
+          .catch((err) => toast("error", `Not saved: ${friendly(err)}`));
+      }}
+    >
+      <input
+        autoFocus
+        lang="ur"
+        dir="rtl"
+        maxLength={200}
+        aria-label="Name in Urdu"
+        placeholder="مثلاً حمزہ ٹریڈرز"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+      />
+      <button type="submit">
+        <L>Save</L>
+      </button>
+      <button type="button" className="secondary" onClick={() => setEditing(false)}>
+        <L>Cancel</L>
+      </button>
+    </form>
   );
 }
