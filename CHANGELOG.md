@@ -3,6 +3,13 @@
 All notable changes are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+### Security
+- Testing round (`docs/research/10-testing-round.md`): daily cap on customer sign-in codes; release builds refuse a non-HTTPS server address; website attack suite (10/10 blocked).
+
+### Fixed
+- Errors show the server's own words or plain words on the desktop and both phone apps (no more "server error 409: conflict"); an expired session no longer says "wrong password".
+- Accessibility: 0 axe violations on all desktop screens in both themes and in Urdu (contrast, list roles, keyboard reach).
+
 ### Added
 - Urdu names for customers and products (migration 19): optional `name_ur`, synced to every device, searched offline next to the English name (Ctrl+K too), shown by the language choice (English, Urdu or both) in lists, the sale screen and the customer header; set on new customers and products, and on existing customers with "Add Urdu name" (changes nothing else). Older apps that do not send it keep the saved name; an empty one clears it. The website and customer app product lists carry it.
 - Language on the desktop: English, Urdu (right to left), or both together (English with Urdu under it), chosen on the sign-in card or in Display; menu, home, sign-in, New sale, customers, quotations, special orders and settings translated; Ctrl+K finds screens by Urdu words; a test fails if a menu screen has no Urdu name.
