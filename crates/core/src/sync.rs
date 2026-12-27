@@ -88,6 +88,9 @@ pub struct CustomerData {
     /// Customer agreed to WhatsApp offers and news.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marketing_opt_in: Option<bool>,
+    /// Name in Urdu. Absent keeps the saved one; empty clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_ur: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -716,6 +719,14 @@ pub struct ProductData {
     /// Alert when stock falls to this many base units (0 = no alert).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reorder_level: Option<i64>,
+    /// Name in Urdu. Absent keeps the saved one; empty clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_ur: Option<String>,
+}
+
+/// An optional Urdu name must fit the same 200 characters as the English one.
+pub fn valid_urdu_name(name_ur: Option<&str>) -> bool {
+    name_ur.is_none_or(|n| n.trim().chars().count() <= 200)
 }
 
 fn yes() -> bool {
@@ -736,6 +747,9 @@ impl ProductData {
         let unit = self.base_unit.trim().chars().count();
         if name == 0 || name > 200 || unit == 0 || unit > 20 {
             return Err(CoreError::Invalid("product needs a name and a unit"));
+        }
+        if !valid_urdu_name(self.name_ur.as_deref()) {
+            return Err(CoreError::Invalid("Urdu name is too long"));
         }
         if self.retail_price < 0
             || self.wholesale_price.is_some_and(|p| p < 0)
@@ -1278,8 +1292,17 @@ mod tests {
             }],
             active: true,
             reorder_level: None,
+            name_ur: Some("قبضہ".into()),
         };
         assert!(p.validate().is_ok());
+        assert!(
+            ProductData {
+                name_ur: Some("ق".repeat(201)),
+                ..p.clone()
+            }
+            .validate()
+            .is_err()
+        );
         assert!(
             ProductData {
                 retail_price: -1,

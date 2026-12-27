@@ -278,6 +278,52 @@ fn invalid_input_is_refused_before_queueing() {
     assert_eq!(c.status().unwrap().pending, 1); // only the customer
 }
 
+#[test]
+fn urdu_names_are_kept_cleared_and_searched() {
+    let c = Client::open(None, "http://127.0.0.1:1").unwrap();
+    let id = c
+        .save_customer(CustomerInput {
+            name: "Hamza Traders".into(),
+            name_ur: Some(" حمزہ ٹریڈرز ".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let found = c.search_customers("حمزہ", 10).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].name_ur.as_deref(), Some("حمزہ ٹریڈرز"));
+    assert_eq!(c.search_customers("hamza", 10).unwrap()[0].id, id);
+    // An edit that does not send the Urdu name keeps it.
+    c.save_customer(CustomerInput {
+        id: Some(id),
+        name: "Hamza Traders & Co".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(
+        c.customer(id).unwrap().unwrap().name_ur.as_deref(),
+        Some("حمزہ ٹریڈرز")
+    );
+    // An empty Urdu name clears it.
+    c.save_customer(CustomerInput {
+        id: Some(id),
+        name: "Hamza Traders & Co".into(),
+        name_ur: Some(String::new()),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(c.customer(id).unwrap().unwrap().name_ur, None);
+    assert!(c.search_customers("حمزہ", 10).unwrap().is_empty());
+    // Too long is refused before it is queued.
+    assert!(
+        c.save_customer(CustomerInput {
+            name: "X".into(),
+            name_ur: Some("ح".repeat(201)),
+            ..Default::default()
+        })
+        .is_err()
+    );
+}
+
 #[sqlx::test(migrations = "../server/migrations")]
 async fn shop_operations_sync_and_reports(db: PgPool) {
     let shop = start(&db).await;
@@ -371,6 +417,7 @@ async fn catalog_barcodes_and_local_stock(db: PgPool) {
             }],
             active: true,
             reorder_level: None,
+            name_ur: Some("قبضہ".into()),
         })
         .unwrap();
     let supplier = owner
@@ -407,6 +454,9 @@ async fn catalog_barcodes_and_local_stock(db: PgPool) {
     assert_eq!(found.stock, 48);
     assert_eq!(found.pack_units[0].factor, 12);
     assert_eq!(counter.product_by_code("1001").unwrap().unwrap().id, hinge);
+    // The Urdu name travels with the catalog and finds the item too.
+    assert_eq!(found.name_ur.as_deref(), Some("قبضہ"));
+    assert_eq!(counter.search_products("قبضہ", 10).unwrap()[0].id, hinge);
     assert!(counter.product_by_code("nope").unwrap().is_none());
     counter
         .create_bill(BillInput {

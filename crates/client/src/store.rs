@@ -132,6 +132,55 @@ CREATE TABLE IF NOT EXISTS suppliers (
 );
 ";
 
+/// v3: Urdu names, searched together with the English ones.
+const SCHEMA_V3: &str = r"
+ALTER TABLE customers ADD COLUMN name_ur TEXT;
+ALTER TABLE products ADD COLUMN name_ur TEXT;
+
+DROP TRIGGER IF EXISTS customers_ai;
+DROP TRIGGER IF EXISTS customers_ad;
+DROP TRIGGER IF EXISTS customers_au;
+DROP TABLE IF EXISTS customers_fts;
+CREATE VIRTUAL TABLE customers_fts USING fts5(
+    name, name_ur, phone, area, content = 'customers', content_rowid = 'rowid',
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER customers_ai AFTER INSERT ON customers BEGIN
+    INSERT INTO customers_fts (rowid, name, name_ur, phone, area)
+    VALUES (new.rowid, new.name, new.name_ur, new.phone, new.area);
+END;
+CREATE TRIGGER customers_ad AFTER DELETE ON customers BEGIN
+    INSERT INTO customers_fts (customers_fts, rowid, name, name_ur, phone, area)
+    VALUES ('delete', old.rowid, old.name, old.name_ur, old.phone, old.area);
+END;
+CREATE TRIGGER customers_au AFTER UPDATE OF name, name_ur, phone, area ON customers BEGIN
+    INSERT INTO customers_fts (customers_fts, rowid, name, name_ur, phone, area)
+    VALUES ('delete', old.rowid, old.name, old.name_ur, old.phone, old.area);
+    INSERT INTO customers_fts (rowid, name, name_ur, phone, area)
+    VALUES (new.rowid, new.name, new.name_ur, new.phone, new.area);
+END;
+INSERT INTO customers_fts (customers_fts) VALUES ('rebuild');
+
+DROP TRIGGER IF EXISTS products_ai;
+DROP TRIGGER IF EXISTS products_au;
+DROP TABLE IF EXISTS products_fts;
+CREATE VIRTUAL TABLE products_fts USING fts5(
+    name, name_ur, code, category, content = 'products', content_rowid = 'rowid',
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER products_ai AFTER INSERT ON products BEGIN
+    INSERT INTO products_fts (rowid, name, name_ur, code, category)
+    VALUES (new.rowid, new.name, new.name_ur, new.code, new.category);
+END;
+CREATE TRIGGER products_au AFTER UPDATE OF name, name_ur, code, category ON products BEGIN
+    INSERT INTO products_fts (products_fts, rowid, name, name_ur, code, category)
+    VALUES ('delete', old.rowid, old.name, old.name_ur, old.code, old.category);
+    INSERT INTO products_fts (rowid, name, name_ur, code, category)
+    VALUES (new.rowid, new.name, new.name_ur, new.code, new.category);
+END;
+INSERT INTO products_fts (products_fts) VALUES ('rebuild');
+";
+
 const CURSOR: &str = "sync_cursor";
 const BILL_PREFIX: &str = "bill_prefix";
 const BILL_COUNTER: &str = "bill_counter";
@@ -140,6 +189,8 @@ const BILL_COUNTER: &str = "bill_counter";
 pub struct CustomerRow {
     pub id: Uuid,
     pub name: String,
+    #[serde(default)]
+    pub name_ur: Option<String>,
     pub phone: Option<String>,
     pub area: Option<String>,
     /// Paisa the customer owes (negative = advance/credit).
@@ -150,6 +201,8 @@ pub struct CustomerRow {
 pub struct ProductRow {
     pub id: Uuid,
     pub name: String,
+    #[serde(default)]
+    pub name_ur: Option<String>,
     pub code: Option<String>,
     pub category: Option<String>,
     pub base_unit: String,
@@ -268,6 +321,12 @@ impl Store {
             conn.execute_batch(SCHEMA_V2)?;
             conn.execute_batch("PRAGMA user_version = 2")?;
         }
+        if version < 3 {
+            // One transaction: a power cut cannot leave search half rebuilt.
+            conn.execute_batch(&format!(
+                "BEGIN; {SCHEMA_V3} PRAGMA user_version = 3; COMMIT;"
+            ))?;
+        }
         Ok(Self { conn })
     }
 
@@ -329,12 +388,14 @@ impl Store {
 
     fn upsert_customer(tx: &Connection, c: &CustomerData) -> ClientResult<()> {
         tx.execute(
-            "INSERT INTO customers (id, name, phone, cnic, address, area, assigned_agent_id, code)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "INSERT INTO customers (id, name, phone, cnic, address, area, assigned_agent_id, code, name_ur)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(trim(?9), ''))
              ON CONFLICT (id) DO UPDATE SET
                  name = excluded.name, phone = excluded.phone, cnic = excluded.cnic,
                  address = excluded.address, area = excluded.area,
-                 assigned_agent_id = excluded.assigned_agent_id, code = excluded.code",
+                 assigned_agent_id = excluded.assigned_agent_id, code = excluded.code,
+                 -- Absent keeps the saved Urdu name; empty clears it.
+                 name_ur = CASE WHEN ?9 IS NULL THEN customers.name_ur ELSE nullif(trim(?9), '') END",
             params![
                 c.id.to_string(),
                 c.name.trim(),
@@ -344,6 +405,7 @@ impl Store {
                 c.area,
                 c.assigned_agent_id.map(|a| a.to_string()),
                 c.code,
+                c.name_ur,
             ],
         )?;
         Ok(())
@@ -352,13 +414,14 @@ impl Store {
     fn upsert_product(tx: &Connection, p: &ProductData) -> ClientResult<()> {
         tx.execute(
             "INSERT INTO products (id, name, code, category, base_unit, retail_price, wholesale_price,
-                                   cost_price, pack_units, active)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                                   cost_price, pack_units, active, name_ur)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, nullif(trim(?11), ''))
              ON CONFLICT (id) DO UPDATE SET
                  name = excluded.name, code = excluded.code, category = excluded.category,
                  base_unit = excluded.base_unit, retail_price = excluded.retail_price,
                  wholesale_price = excluded.wholesale_price, cost_price = excluded.cost_price,
-                 pack_units = excluded.pack_units, active = excluded.active",
+                 pack_units = excluded.pack_units, active = excluded.active,
+                 name_ur = CASE WHEN ?11 IS NULL THEN products.name_ur ELSE nullif(trim(?11), '') END",
             params![
                 p.id.to_string(),
                 p.name.trim(),
@@ -370,6 +433,7 @@ impl Store {
                 p.cost_price,
                 serde_json::to_string(&p.pack_units)?,
                 p.active,
+                p.name_ur,
             ],
         )?;
         tx.execute(
@@ -397,7 +461,7 @@ impl Store {
     }
 
     const PRODUCT_COLUMNS: &str = "p.id, p.name, p.code, p.category, p.base_unit, p.retail_price,
-        p.wholesale_price, p.cost_price, p.pack_units, p.active, p.stock";
+        p.wholesale_price, p.cost_price, p.pack_units, p.active, p.stock, p.name_ur";
 
     fn product_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(String, ProductRow)> {
         let units: String = r.get(8)?;
@@ -406,6 +470,7 @@ impl Store {
             ProductRow {
                 id: Uuid::nil(),
                 name: r.get(1)?,
+                name_ur: r.get(11)?,
                 code: r.get(2)?,
                 category: r.get(3)?,
                 base_unit: r.get(4)?,
@@ -541,16 +606,17 @@ impl Store {
         let row = self
             .conn
             .query_row(
-                "SELECT id, name, phone, area, balance FROM customers WHERE id = ?1",
+                "SELECT id, name, phone, area, balance, name_ur FROM customers WHERE id = ?1",
                 params![id.to_string()],
                 Self::customer_tuple,
             )
             .optional()?;
         match row {
             None => Ok(None),
-            Some((id, name, phone, area, balance)) => Ok(Some(CustomerRow {
+            Some((id, name, phone, area, balance, name_ur)) => Ok(Some(CustomerRow {
                 id: parse_uuid(&id)?,
                 name,
+                name_ur,
                 phone,
                 area,
                 balance,
@@ -573,13 +639,13 @@ impl Store {
             .collect();
         let rows = if terms.is_empty() {
             let mut stmt = self.conn.prepare_cached(
-                "SELECT id, name, phone, area, balance FROM customers ORDER BY name LIMIT ?1",
+                "SELECT id, name, phone, area, balance, name_ur FROM customers ORDER BY name LIMIT ?1",
             )?;
             stmt.query_map(params![limit], Self::customer_tuple)?
                 .collect::<Result<Vec<_>, _>>()?
         } else {
             let mut stmt = self.conn.prepare_cached(
-                "SELECT c.id, c.name, c.phone, c.area, c.balance
+                "SELECT c.id, c.name, c.phone, c.area, c.balance, c.name_ur
                    FROM customers_fts f JOIN customers c ON c.rowid = f.rowid
                   WHERE customers_fts MATCH ?1
                   ORDER BY rank LIMIT ?2",
@@ -588,10 +654,11 @@ impl Store {
                 .collect::<Result<Vec<_>, _>>()?
         };
         rows.into_iter()
-            .map(|(id, name, phone, area, balance)| {
+            .map(|(id, name, phone, area, balance, name_ur)| {
                 Ok(CustomerRow {
                     id: parse_uuid(&id)?,
                     name,
+                    name_ur,
                     phone,
                     area,
                     balance,
@@ -603,8 +670,22 @@ impl Store {
     #[allow(clippy::type_complexity)]
     fn customer_tuple(
         r: &rusqlite::Row<'_>,
-    ) -> rusqlite::Result<(String, String, Option<String>, Option<String>, i64)> {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    ) -> rusqlite::Result<(
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        i64,
+        Option<String>,
+    )> {
+        Ok((
+            r.get(0)?,
+            r.get(1)?,
+            r.get(2)?,
+            r.get(3)?,
+            r.get(4)?,
+            r.get(5)?,
+        ))
     }
 
     // -------------------------------------------------------------- events

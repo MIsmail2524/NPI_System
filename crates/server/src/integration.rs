@@ -215,6 +215,9 @@ pub struct CatalogItem {
     /// The shop's product code (the website's SKU).
     pub code: String,
     pub name: String,
+    /// Name in Urdu, if the shop gave one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_ur: Option<String>,
     pub category: Option<String>,
     pub unit: String,
     /// Paisa.
@@ -233,7 +236,7 @@ pub async fn products(
 ) -> ApiResult<Json<Vec<CatalogItem>>> {
     let mut tx = state.begin_tenant(site.tenant_id).await?;
     let items = sqlx::query_as(
-        "SELECT p.sku AS code, p.name, p.category, p.base_unit AS unit, p.retail_price,
+        "SELECT p.sku AS code, p.name, p.name_ur, p.category, p.base_unit AS unit, p.retail_price,
                 p.wholesale_price, greatest(coalesce(s.quantity, 0), 0) AS stock, p.active
            FROM products p LEFT JOIN stock_balances s ON s.product_id = p.id
           WHERE p.sku IS NOT NULL AND p.sku <> ''

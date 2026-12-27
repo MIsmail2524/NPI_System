@@ -1,0 +1,2 @@
+ALTER TABLE products  DROP COLUMN IF EXISTS name_ur;
+ALTER TABLE customers DROP COLUMN IF EXISTS name_ur;
