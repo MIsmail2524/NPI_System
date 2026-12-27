@@ -40,7 +40,7 @@ export function Customers({ refreshKey, onChanged, openId }: { refreshKey: numbe
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.searchCustomers(query).then(setRows).catch((e) => setError(String(e)));
+    api.searchCustomers(query).then(setRows).catch((e) => setError(friendly(e)));
   }, [query, refreshKey]);
 
   return (
@@ -66,12 +66,11 @@ export function Customers({ refreshKey, onChanged, openId }: { refreshKey: numbe
           </button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
-        <ul className="list" role="listbox" aria-label="Customers">
+        <ul className="list" aria-label="Customers">
           {rows.map((c) => (
             <li key={c.id}>
               <button
-                role="option"
-                aria-selected={selected === c.id}
+                aria-current={selected === c.id ? "true" : undefined}
                 className={selected === c.id ? "selected" : ""}
                 onClick={() => {
                   setSelected(c.id);
@@ -165,7 +164,7 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
         }),
       );
     } catch (err) {
-      setError(String(err));
+      setError(friendly(err));
     }
   }
 
@@ -435,7 +434,7 @@ function RecoverySchedule({ id }: { id: string }) {
       setPlan(saved);
       setMessage("Saved.");
     } catch (err) {
-      setMessage(String(err));
+      setMessage(friendly(err));
     }
   }
 

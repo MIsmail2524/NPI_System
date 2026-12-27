@@ -17,7 +17,7 @@ export function Sales({ refreshKey, onChanged }: { refreshKey: number; onChanged
   const toast = useToast();
 
   const load = useCallback(() => {
-    api.sales(query, unpaidOnly).then(setRows).catch((e) => setMessage(String(e)));
+    api.sales(query, unpaidOnly).then(setRows).catch((e) => setMessage(friendly(e)));
   }, [query, unpaidOnly]);
   useEffect(load, [load, refreshKey]);
 

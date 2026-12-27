@@ -8,17 +8,47 @@ import 'package:http/http.dart' as http;
 import 'wire.dart';
 
 class ApiException implements Exception {
-  ApiException(this.status, this.code);
+  ApiException(this.status, this.code, [this.message]);
 
   final int status;
   final String code;
+
+  /// What the server said, in words.
+  final String? message;
 
   /// Retrying later may succeed (server trouble). Network failures surface
   /// as other exception types and are always transient.
   bool get transient => status >= 500;
 
   @override
-  String toString() => 'Server error $status ($code)';
+  String toString() => plainError(status, code, message);
+}
+
+/// The server's own words ("conflict: an order that is delivered cannot
+/// become cancelled" → "An order that is delivered cannot become
+/// cancelled"), or plain words for the status when it gave none.
+String plainError(int status, String code, String? message) {
+  var m = (message ?? '').trim();
+  m = m.replaceFirst(
+    RegExp(r'^(invalid request|conflict):\s*', caseSensitive: false),
+    '',
+  );
+  if (status >= 500 || m == 'internal error') {
+    return 'The shop\'s server has a problem. Try again in a minute.';
+  }
+  if (status == 429) {
+    return 'Too many tries. Wait a minute and try again.';
+  }
+  if (status == 403 && m.isEmpty) {
+    return 'You are not allowed to do this.';
+  }
+  if (status == 404 && (m.isEmpty || m == 'not found')) {
+    return 'Not found. It may have been removed.';
+  }
+  if (m.isEmpty) {
+    return 'Something went wrong ($status). Please try again.';
+  }
+  return m[0].toUpperCase() + m.substring(1);
 }
 
 class NotLoggedIn implements Exception {
@@ -65,7 +95,8 @@ class Api {
       final code = body is Map
           ? (body['error'] as String? ?? 'unknown')
           : 'unknown';
-      throw ApiException(r.statusCode, code);
+      final message = body is Map ? body['message'] as String? : null;
+      throw ApiException(r.statusCode, code, message);
     }
     return (body as Map).cast<String, Object?>();
   }

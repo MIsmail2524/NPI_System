@@ -79,11 +79,18 @@ function ToastView({ toast, onClose }: { toast: Toast; onClose: () => void }) {
 
 /** Turn technical errors into plain words with what to do next. */
 export function friendly(err: unknown): string {
-  const text = String(err).replace(/^Error:\s*/, "");
+  // Server words come as "invalid request: …" or "conflict: …"; show just the words.
+  let text = String(err)
+    .replace(/^Error:\s*/, "")
+    .replace(/^(invalid request|conflict):\s*/i, "");
+  text = text.charAt(0).toUpperCase() + text.slice(1);
   if (/network|connect|offline|error sending|timed? ?out|dns/i.test(text))
     return "Cannot reach the server (is the internet off?).";
   if (/401|unauthori[sz]ed|session|log ?in again/i.test(text)) return "You have been signed out. Sign in again; nothing you saved is lost.";
   if (/manager|owner/i.test(text)) return text;
   if (/403|forbidden|not allowed/i.test(text)) return "You are not allowed to do this. Ask a manager or the owner.";
+  if (/^not found$|server error 404/i.test(text)) return "Not found. It may have been removed; refresh and try again.";
+  if (/internal error|server error 5\d\d/i.test(text)) return "Something went wrong on the server. Try again in a minute; if it keeps happening, tell the owner.";
+  if (/too many tries/i.test(text)) return "Too many tries. Wait a minute and try again.";
   return text;
 }

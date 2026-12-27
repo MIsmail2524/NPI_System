@@ -7,13 +7,45 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 class ApiException implements Exception {
-  ApiException(this.status, this.code);
+  ApiException(this.status, this.code, [this.message]);
   final int status;
   final String code;
+
+  /// What the server said, in words.
+  final String? message;
   @override
   String toString() => code == 'invalid_credentials'
       ? 'That code is not right or has expired.'
-      : 'Server error $status ($code)';
+      : status == 401
+      ? 'Please sign in again.'
+      : plainError(status, code, message);
+}
+
+/// The server's own words ("conflict: an order that is delivered cannot
+/// become cancelled" → "An order that is delivered cannot become
+/// cancelled"), or plain words for the status when it gave none.
+String plainError(int status, String code, String? message) {
+  var m = (message ?? '').trim();
+  m = m.replaceFirst(
+    RegExp(r'^(invalid request|conflict):\s*', caseSensitive: false),
+    '',
+  );
+  if (status >= 500 || m == 'internal error') {
+    return 'The shop\'s server has a problem. Try again in a minute.';
+  }
+  if (status == 429) {
+    return 'Too many tries. Wait a minute and try again.';
+  }
+  if (status == 403 && m.isEmpty) {
+    return 'You are not allowed to do this.';
+  }
+  if (status == 404 && (m.isEmpty || m == 'not found')) {
+    return 'Not found. It may have been removed.';
+  }
+  if (m.isEmpty) {
+    return 'Something went wrong ($status). Please try again.';
+  }
+  return m[0].toUpperCase() + m.substring(1);
 }
 
 abstract class TokenStore {
@@ -293,6 +325,7 @@ class CustomerApi {
       throw ApiException(
         r.statusCode,
         body is Map ? (body['error'] as String? ?? 'unknown') : 'unknown',
+        body is Map ? body['message'] as String? : null,
       );
     }
     return body;

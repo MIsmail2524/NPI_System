@@ -67,7 +67,7 @@ export function Staff() {
   const activeCount = staff.filter((s) => s.active).length;
 
   const load = useCallback(() => {
-    api.online<StaffMember[]>("GET", "/v1/staff").then(setStaff).catch((e) => setMessage(String(e)));
+    api.online<StaffMember[]>("GET", "/v1/staff").then(setStaff).catch((e) => setMessage(friendly(e)));
     api.online<Device[]>("GET", "/v1/devices").then(setDevices).catch(() => setDevices([]));
   }, []);
   useEffect(load, [load]);
@@ -121,7 +121,7 @@ export function Staff() {
             {shown.map((s) => (
               <tr key={s.id} className={s.active ? "" : "muted-row"}>
                 <td>
-                  <span className="avatar" aria-hidden="true">
+                  <span className="staff-avatar" aria-hidden="true">
                     {s.name.trim().charAt(0).toUpperCase()}
                   </span>
                   {s.name}

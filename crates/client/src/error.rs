@@ -11,8 +11,14 @@ pub enum ClientError {
     #[error("network: {0}")]
     Network(#[from] reqwest::Error),
     /// Server answered with an error status.
-    #[error("server error {status}: {code}")]
-    Server { status: u16, code: String },
+    /// The server's own words when it gave them (e.g. "a quotation that is
+    /// billed cannot become open"), otherwise the status and code.
+    #[error("{}", .message.clone().unwrap_or_else(|| format!("server error {}: {}", .status, .code)))]
+    Server {
+        status: u16,
+        code: String,
+        message: Option<String>,
+    },
     #[error("not logged in")]
     NotLoggedIn,
     #[error("{0}")]

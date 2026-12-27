@@ -23,10 +23,16 @@ type Shared = Arc<Client>;
 /// Errors cross to the UI as plain messages.
 fn msg(err: ClientError) -> String {
     match err {
-        ClientError::Server { status: 401, .. } => "Wrong shop code, phone or password.".into(),
-        ClientError::Server { status: 403, code } if code == "device_revoked" => {
-            "This computer has been blocked by the owner.".into()
+        ClientError::Server {
+            status: 401, code, ..
+        } if code == "invalid_credentials" => "Wrong shop code, phone or password.".into(),
+        // Any other 401 is an expired or ended session, not a wrong password.
+        ClientError::Server { status: 401, .. } => {
+            "You have been signed out. Sign in again; nothing you saved is lost.".into()
         }
+        ClientError::Server {
+            status: 403, code, ..
+        } if code == "device_revoked" => "This computer has been blocked by the owner.".into(),
         e if e.is_transient() => format!("Offline: {e}. Your work is saved and will sync later."),
         e => e.to_string(),
     }

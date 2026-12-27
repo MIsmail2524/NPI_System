@@ -1,3 +1,4 @@
+import { friendly } from "./toast";
 import { L } from "./i18n";
 import { FormEvent, useEffect, useState } from "react";
 import { api, Settings } from "./api";
@@ -89,7 +90,7 @@ export function SettingsPage({ owner = false }: { owner?: boolean }) {
         setPlaces((s.stock_locations ?? []).join("\n"));
         setOrderHours(String(s.order_reminder_hours ?? 2));
       })
-      .catch((e) => setMessage(String(e)))
+      .catch((e) => setMessage(friendly(e)))
       .then(() => api.getPrinter())
       .then((p) => setPrinter(p ?? ""))
       .catch(() => undefined)
@@ -124,7 +125,7 @@ export function SettingsPage({ owner = false }: { owner?: boolean }) {
         JSON.stringify([discount, printer, places.trim(), orderHours, saved.receipt_header, saved.receipt_footer, saved.receipt_width]),
       );
     } catch (err) {
-      setMessage(`Printer saved on this computer. Shop settings: ${String(err)}`);
+      setMessage(`Printer saved on this computer. Shop settings: ${friendly(err)}`);
     }
   }
 
@@ -241,7 +242,7 @@ export function SettingsPage({ owner = false }: { owner?: boolean }) {
                     <p className="owes">Urdu letters print as “?” on thermal receipts for now; use English letters here.</p>
                   )}
                 </div>
-                <figure className="receipt-paper" aria-label="Receipt preview">
+                <figure className="receipt-paper" aria-label="Receipt preview" tabIndex={0}>
                   <pre>{receiptPreview(settings.receipt_header, settings.receipt_footer, settings.receipt_width).join("\n")}</pre>
                   <figcaption>Preview with a sample bill</figcaption>
                 </figure>

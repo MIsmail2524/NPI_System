@@ -129,7 +129,8 @@ label input, label select { color: var(--fg); }
 .menu-item span { flex: 1; }
 .menu-item:hover { background: var(--hover); }
 .menu-item.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 650; }
-.menu-item kbd { opacity: 0.75; }
+/* Full colour: dimmed key hints fell below 4.5:1 contrast. */
+.menu-item kbd { opacity: 1; }
 .help-link {
   margin-top: auto; background: transparent; color: var(--muted); border: none; text-align: start;
   display: flex; justify-content: space-between; align-items: center; padding: 10px;
@@ -489,6 +490,7 @@ h2 { font-size: 1.15rem; }
 .sidebar .menu-item { color: var(--side-fg); }
 .sidebar .menu-item:hover { background: rgb(255 255 255 / 0.06); }
 .sidebar .menu-item.active { background: var(--side-active); color: #fff; box-shadow: inset 3px 0 0 #2dd4bf; }
+.sidebar .menu-item.active kbd { color: var(--side-fg); border-color: rgb(255 255 255 / 0.3); }
 .sidebar kbd { background: rgb(255 255 255 / 0.06); border-color: rgb(255 255 255 / 0.12); color: var(--side-muted); }
 .sidebar .help-link { color: var(--side-muted); }
 
@@ -543,7 +545,8 @@ tbody tr:hover td { background: var(--hover); }
 .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
 .owes-badge { background: color-mix(in srgb, var(--owes) 14%, transparent); color: var(--owes); }
 .advance-badge { background: color-mix(in srgb, #2563eb 14%, transparent); color: #2563eb; }
-.clear-badge { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+/* Text mixed toward the page text colour keeps 4.5:1 on the tinted pill in both themes. */
+.clear-badge { background: color-mix(in srgb, var(--ok) 14%, transparent); color: color-mix(in srgb, var(--ok) 75%, var(--fg)); }
 .empty-state { text-align: center; padding: 28px 16px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .empty-state strong { color: var(--fg); font-size: 1.05rem; }
 .empty-state p { margin: 0 0 8px; }
@@ -694,7 +697,7 @@ td small.owes { display: block; font-size: 0.75rem; }
 /* Message status as a small pill. */
 .status-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8125rem; background: var(--border); }
 .status-pill.failed { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font-weight: 650; }
-.status-pill.sent, .status-pill.delivered, .status-pill.read { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.status-pill.sent, .status-pill.delivered, .status-pill.read { background: color-mix(in srgb, var(--ok) 16%, transparent); color: color-mix(in srgb, var(--ok) 75%, var(--fg)); }
 .status-pill.queued, .status-pill.pending, .status-pill.sending { background: color-mix(in srgb, var(--warn) 18%, transparent); }
 
 /* Day end: notes-and-coins counter. */
@@ -758,7 +761,7 @@ td small.owes { display: block; font-size: 0.75rem; }
 .role-badge.owner { background: color-mix(in srgb, var(--accent) 25%, transparent); font-weight: 650; }
 .role-badge.manager { background: color-mix(in srgb, var(--warn) 22%, transparent); }
 .role-badge.agent { background: color-mix(in srgb, var(--ok) 18%, transparent); }
-.avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-inline-end: 8px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; font-size: 0.875rem; vertical-align: middle; }
+.staff-avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-inline-end: 8px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; font-size: 0.875rem; vertical-align: middle; }
 .muted-row { opacity: .6; }
 .pw-row { display: flex; gap: 6px; align-items: center; }
 .pw-row input { flex: 1; min-width: 0; }
