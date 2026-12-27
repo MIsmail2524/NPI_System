@@ -7,7 +7,7 @@ import { formatPaisa, parseRupees, rupeeText } from "./money";
 import { friendly, useToast } from "./toast";
 import { cartCount, HeldBill, holdBill, loadHeld, MAX_HELD, storeHeld, takeHeld } from "./held";
 
-type Row = {
+export type Row = {
   key: number;
   description: string;
   quantity: string;
@@ -64,8 +64,10 @@ function lineOf(r: Row): Line {
 
 type Saved = { id: string; number: string; change: number; onAccount: number; printed: string };
 
-type Draft = {
+export type Draft = {
   rows: Row[];
+  /** Set when the bill was started from a quotation; marked billed on save. */
+  quote?: { id: string; number: number } | null;
   customer: Customer | null;
   discount: string;
   discountUnit: DiscountUnit;
@@ -78,7 +80,7 @@ type Draft = {
 
 const DRAFT_KEY = "retailos.saleDraft.v1";
 
-function loadDraft(): Draft | null {
+export function loadDraft(): Draft | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     const d = raw ? (JSON.parse(raw) as Draft) : null;
@@ -88,7 +90,7 @@ function loadDraft(): Draft | null {
   }
 }
 
-function storeDraft(d: Draft | null) {
+export function storeDraft(d: Draft | null) {
   try {
     if (d) localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     else localStorage.removeItem(DRAFT_KEY);
@@ -182,7 +184,8 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
   const [walkIn, setWalkIn] = useState(!!(restored?.walkInName || restored?.walkInPhone));
   const [walkInName, setWalkInName] = useState(restored?.walkInName ?? "");
   const [walkInPhone, setWalkInPhone] = useState(restored?.walkInPhone ?? "");
-  const [showRestored, setShowRestored] = useState(restored !== null);
+  const [showRestored, setShowRestored] = useState(restored !== null && !restored.quote);
+  const [quote, setQuote] = useState(restored?.quote ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [busy, setBusy] = useState(false);
@@ -199,10 +202,10 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
   useEffect(() => {
     storeDraft(
       rows.length > 0
-        ? { rows, customer, discount, discountUnit, cash, bank, walkInName, walkInPhone, savedAt: new Date().toISOString() }
+        ? { rows, quote, customer, discount, discountUnit, cash, bank, walkInName, walkInPhone, savedAt: new Date().toISOString() }
         : null,
     );
-  }, [rows, customer, discount, discountUnit, cash, bank, walkInName, walkInPhone]);
+  }, [rows, quote, customer, discount, discountUnit, cash, bank, walkInName, walkInPhone]);
 
   useEffect(() => {
     const text = query.trim();
@@ -341,6 +344,7 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
     setCustomer(null);
     setNotice(null);
     setShowRestored(false);
+    setQuote(null);
     storeDraft(null);
   }
 
@@ -377,6 +381,13 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
       }
       setSaved({ ...created, change, onAccount: onAccount ?? 0, printed });
       toast("ok", `Bill ${created.number} saved${change > 0 ? `. Give back ${formatPaisa(change)}` : ""}.`);
+      if (quote) {
+        const q = quote;
+        api
+          .online("POST", `/v1/quotations/${q.id}/status`, { status: "billed", bill_number: created.number })
+          .then(() => toast("ok", `Quotation Q-${q.number} marked billed (${created.number}).`))
+          .catch(() => toast("warn", `Bill saved. Mark quotation Q-${q.number} as billed on the Quotations screen when online.`));
+      }
       reset();
       onSaved();
       scanRef.current?.focus();
@@ -400,6 +411,13 @@ function BillScreen({ onSaved, onHold, resumed }: { onSaved: () => void; onHold:
   return (
     <div className="pos" onKeyDown={onFormKey}>
       <section className="pos-items card" aria-label="Items">
+        {quote && rows.length > 0 && (
+          <div className="draft-banner resumed" role="status">
+            <span>
+              Billing quotation <strong>Q-{quote.number}</strong> at its quoted prices. Check stock and payment, then save.
+            </span>
+          </div>
+        )}
         {resumed && restored && rows.length > 0 && (
           <div className="draft-banner resumed" role="status">
             <span>
