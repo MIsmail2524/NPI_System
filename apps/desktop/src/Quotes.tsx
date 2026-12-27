@@ -1,3 +1,4 @@
+import { L } from "./i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, Customer, Product } from "./api";
 import { storeDraft } from "./BillForm";
@@ -282,12 +283,12 @@ function QuoteDetail({
       <div className="actions no-print">
         {live && (
           <button type="button" onClick={onBill} title="Open New sale with these items and prices">
-            Bill it
+            <L>Bill it</L>
           </button>
         )}
         {q.status === "open" && (
           <button type="button" className="secondary" onClick={() => onStep("accepted")}>
-            Customer agreed
+            <L>Customer agreed</L>
           </button>
         )}
         {live && (
@@ -302,14 +303,14 @@ function QuoteDetail({
         )}
         {q.party_phone && (
           <button type="button" className="secondary" onClick={onSend}>
-            Send on WhatsApp
+            <L>Send on WhatsApp</L>
           </button>
         )}
         <button type="button" className="secondary" onClick={() => window.print()}>
           Print
         </button>
         <button type="button" className="secondary" onClick={onCopy} title="Start a new quotation with these items">
-          Copy as new
+          <L>Copy as new</L>
         </button>
       </div>
       {declining && (
@@ -385,7 +386,9 @@ function QuoteForm({ initial, onCancel, onSaved }: { initial: Line[]; onCancel: 
   return (
     <div className="card quote-form">
       <div className="card-head">
-        <h2>New quotation</h2>
+        <h2>
+          <L>New quotation</L>
+        </h2>
         <div className="segmented small" role="radiogroup" aria-label="Prices">
           {(["retail", "wholesale"] as const).map((t) => (
             <button key={t} type="button" role="radio" aria-checked={tier === t} className={tier === t ? "on" : ""} onClick={() => setTier(t)}>
@@ -489,7 +492,7 @@ function QuoteForm({ initial, onCancel, onSaved }: { initial: Line[]; onCancel: 
       )}
       <div className="actions">
         <button type="button" className="big-button" disabled={busy} onClick={() => void save()}>
-          {busy ? "Saving…" : "Save quotation"}
+          {busy ? "Saving…" : <L>Save quotation</L>}
         </button>
         <button type="button" className="secondary" onClick={onCancel}>
           Cancel

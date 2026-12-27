@@ -1,3 +1,4 @@
+import { L } from "./i18n";
 import { FormEvent, useEffect, useState } from "react";
 import { api, Settings } from "./api";
 import { DisplayControls } from "./DisplayMenu";
@@ -131,7 +132,9 @@ export function SettingsPage({ owner = false }: { owner?: boolean }) {
     <>
       <form className="card wide settings" onSubmit={save}>
         <fieldset>
-          <legend>Display (this computer)</legend>
+          <legend>
+            <L>Display (this computer)</L>
+          </legend>
           <DisplayControls />
         </fieldset>
         <fieldset>
@@ -251,7 +254,7 @@ export function SettingsPage({ owner = false }: { owner?: boolean }) {
         <div className={`save-bar ${dirty ? "dirty" : ""}`}>
           {dirty && <span>You have unsaved changes</span>}
           <button type="submit" className="big-button">
-            Save settings
+            <L>Save settings</L>
           </button>
         </div>
       </form>

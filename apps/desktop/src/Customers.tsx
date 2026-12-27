@@ -1,3 +1,4 @@
+import { L, t } from "./i18n";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { OldBills } from "./OldBills";
 import { api, Customer, Frequency, RecoveryPlan, StatementLine } from "./api";
@@ -110,7 +111,7 @@ export function Customers({ refreshKey, onChanged, openId }: { refreshKey: numbe
         ) : selected ? (
           <CustomerDetail id={selected} refreshKey={refreshKey} onChanged={onChanged} />
         ) : (
-          <EmptyState title="Choose a customer" text="Their balance, statement and a quick payment box appear here. Search on the left, or press Enter for the first match." />
+          <EmptyState title={t("Choose a customer")} text="Their balance, statement and a quick payment box appear here. Search on the left, or press Enter for the first match." />
         )}
       </div>
     </section>
@@ -166,7 +167,9 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
 
   return (
     <form className="card" onSubmit={submit}>
-      <h2>New customer</h2>
+      <h2>
+        <L>New customer</L>
+      </h2>
       <p className="hint">Only the name is needed. Phone lets the shop send WhatsApp receipts.</p>
       <label>
         Name
@@ -298,14 +301,18 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
           <small>{[formatPhone(customer.phone), customer.area].filter(Boolean).join(" · ")}</small>
         </div>
         <div className="balance-box">
-          <small>{customer.balance > 0 ? "Owes" : customer.balance < 0 ? "Advance" : "Balance"}</small>
+          <small>
+            <L>{customer.balance > 0 ? "Owes" : customer.balance < 0 ? "Advance" : "Balance"}</L>
+          </small>
           <strong className={customer.balance > 0 ? "owes" : ""}>{formatPaisa(Math.abs(customer.balance))}</strong>
         </div>
       </div>
       {customer.balance > 0 && <ReminderCopy name={customer.name} balance={customer.balance} />}
 
       <form className="receive" onSubmit={receive} aria-label="Receive payment">
-        <h3>Receive payment</h3>
+        <h3>
+          <L>Receive payment</L>
+        </h3>
         <div className="receive-row">
           <label className="amount-label">
             Amount
@@ -349,7 +356,9 @@ function CustomerDetail({ id, refreshKey, onChanged }: { id: string; refreshKey:
         <summary>Old bills (from Candela)</summary>
         <OldBills customerId={id} />
       </details>
-      <h3>Statement</h3>
+      <h3>
+        <L>Statement</L>
+      </h3>
       <table>
         <thead>
           <tr>
@@ -485,7 +494,9 @@ function ReminderCopy({ name, balance }: { name: string; balance: number }) {
   const text = reminderText(lang, name, shop, balance, formatPaisa);
   return (
     <details className="reminder-copy">
-      <summary>Remind on WhatsApp</summary>
+      <summary>
+        <L>Remind on WhatsApp</L>
+      </summary>
       <div className="segmented small" role="radiogroup" aria-label="Language">
         {(["ur", "en"] as const).map((l) => (
           <button key={l} type="button" role="radio" aria-checked={lang === l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>
@@ -509,7 +520,7 @@ function ReminderCopy({ name, balance }: { name: string; balance: number }) {
             .catch(() => setCopied(false))
         }
       >
-        <span aria-live="polite">{copied ? "✓ Copied: paste it in WhatsApp" : "Copy message"}</span>
+        <span aria-live="polite">{copied ? "✓ Copied: paste it in WhatsApp" : <L>Copy message</L>}</span>
       </button>
     </details>
   );
