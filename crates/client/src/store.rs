@@ -624,6 +624,46 @@ impl Store {
         }
     }
 
+    /// Everything this device keeps about a customer, as an upsert would send
+    /// it (fields the server keeps when absent are left out).
+    pub fn customer_data(&self, id: Uuid) -> ClientResult<Option<CustomerData>> {
+        let row = self
+            .conn
+            .query_row(
+                "SELECT name, phone, cnic, address, area, assigned_agent_id, code, name_ur
+                   FROM customers WHERE id = ?1",
+                params![id.to_string()],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                        r.get::<_, Option<String>>(5)?,
+                        r.get::<_, Option<String>>(6)?,
+                        r.get::<_, Option<String>>(7)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((name, phone, cnic, address, area, agent, code, name_ur)) = row else {
+            return Ok(None);
+        };
+        Ok(Some(CustomerData {
+            id,
+            name,
+            phone,
+            cnic,
+            address,
+            area,
+            assigned_agent_id: agent.as_deref().map(parse_uuid).transpose()?,
+            code,
+            name_ur,
+            ..CustomerData::default()
+        }))
+    }
+
     /// Search by name, phone or area (prefix match on each word). An empty
     /// query lists customers by name.
     pub fn search_customers(&self, query: &str, limit: u32) -> ClientResult<Vec<CustomerRow>> {

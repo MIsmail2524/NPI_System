@@ -101,6 +101,15 @@ fn save_customer(client: State<'_, Shared>, input: CustomerInput) -> Result<Uuid
 }
 
 #[tauri::command]
+fn set_customer_urdu_name(
+    client: State<'_, Shared>,
+    id: Uuid,
+    name_ur: String,
+) -> Result<(), String> {
+    client.set_customer_urdu_name(id, &name_ur).map_err(msg)
+}
+
+#[tauri::command]
 fn record_payment(
     client: State<'_, Shared>,
     customer_id: Uuid,
@@ -578,6 +587,7 @@ pub fn run() {
             customer,
             statement,
             save_customer,
+            set_customer_urdu_name,
             record_payment,
             create_bill,
             create_installment_sale,

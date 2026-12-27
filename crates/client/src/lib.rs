@@ -233,6 +233,21 @@ impl Client {
         Ok(id)
     }
 
+    /// Give an existing customer an Urdu name (empty clears it); every other
+    /// detail is sent as this device has it, so nothing else changes.
+    pub fn set_customer_urdu_name(&self, id: Uuid, name_ur: &str) -> ClientResult<()> {
+        let name_ur = name_ur.trim();
+        if !retailos_core::sync::valid_urdu_name(Some(name_ur)) {
+            return Err(ClientError::Invalid("Urdu name is too long".into()));
+        }
+        let mut data = self
+            .store()?
+            .customer_data(id)?
+            .ok_or_else(|| ClientError::Invalid("unknown customer".into()))?;
+        data.name_ur = Some(name_ur.to_owned());
+        self.record(Mutation::CustomerUpsert(data))
+    }
+
     pub fn record_payment(&self, customer_id: Uuid, amount: i64) -> ClientResult<Uuid> {
         self.record_payment_by(customer_id, amount, PaymentMethod::Cash)
     }

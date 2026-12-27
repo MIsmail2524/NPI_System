@@ -313,6 +313,12 @@ fn urdu_names_are_kept_cleared_and_searched() {
     .unwrap();
     assert_eq!(c.customer(id).unwrap().unwrap().name_ur, None);
     assert!(c.search_customers("حمزہ", 10).unwrap().is_empty());
+    // Setting only the Urdu name keeps the phone and area.
+    c.set_customer_urdu_name(id, "حمزہ").unwrap();
+    let again = c.customer(id).unwrap().unwrap();
+    assert_eq!(again.name_ur.as_deref(), Some("حمزہ"));
+    assert_eq!(again.name, "Hamza Traders & Co");
+    assert!(c.set_customer_urdu_name(Uuid::now_v7(), "x").is_err());
     // Too long is refused before it is queued.
     assert!(
         c.save_customer(CustomerInput {
