@@ -3,9 +3,10 @@
 > Keep this file current. Anyone (human or LLM) picking up the project should be able to continue from here alone.
 > Read order: `AGENTS.md` → this file → `docs/plan/ROADMAP.md` → latest `docs/plan/phase-*.md`.
 
-## Current state (2026-12-24)
-- **Merged to `main`:** #1 Phase 0, #2 Phase 1, #10 Phase 2, #11 Phase 3, #13 Phase 3 part 2, #12 Phase 4, #14 Phase 5, #15 Phase 6, #16 Phase 7, #17 Phase 8, #18 real-data adjustments, #19 growth features, #30 connected customers + website, #31 Candela native import, #32 pitch pack, #33 find anything, #34 recovery app Today, #35–#36 tool animations and opening scene, #37 desktop screens (day-end note count, stock register, message log, campaign preview, purchases pay-now), #38 Products / Staff / Settings interactions.
+## Current state (2026-12-28)
+- **Merged to `main`:** #1 Phase 0, #2 Phase 1, #10 Phase 2, #11 Phase 3, #13 Phase 3 part 2, #12 Phase 4, #14 Phase 5, #15 Phase 6, #16 Phase 7, #17 Phase 8, #18 real-data adjustments, #19 growth features, #30 connected customers + website, #31 Candela native import, #32 pitch pack, #33 find anything, #34 recovery app Today, #35–#36 tool animations and opening scene, #37 desktop screens (day-end note count, stock register, message log, campaign preview, purchases pay-now), #38 Products / Staff / Settings interactions, #49 hold bill + cart count + WhatsApp reminder copy, #50 quotations and special orders (migration 18), #51 language setting (English / Urdu / both), #52 Urdu names for customers and products (migration 19, client schema v3), #53 testing round (`docs/research/10-testing-round.md`). Website NPI #8: attack suite.
 - **Desktop UI helpers:** `apps/desktop/src/table.tsx` (`useSort`, `CustomerLink`, `openDay`, `toTsv` / `CopyTable` "Copy for Excel", `rangeFor` quick dates), `cash.ts` (note counter), `pricing.ts` (markup on cost, price from markup, integer paisa), `timeAgo` in `table.tsx`, `Palette.tsx` (Ctrl+K), `ToolMotion.tsx` (opening scene, wrench loader). Screens are checked in the browser preview: launch config `desktop-ui` (mock data in `src/preview.ts`; add mocks there when a screen calls a new path).
+- **Language:** `apps/desktop/src/i18n.tsx` (`t()`, `<L>`, `<Name>`, Urdu dictionary `UR`); a vitest fails if a menu screen lacks Urdu. Phone apps are still English only.
 - **Website:** the NPI storefront and owner dashboard live in the separate repo `MIsmail2524/NPI` (merged #1–#7) and talk to this server with an integration key.
 - **Feature checklist with tests:** `docs/FEATURE_STATUS.md` (what is done, partial, not built, and which test proves each).
 - **Growth features (#19):** stock in/out register (`stock_move` mutation, `GET /v1/stock/movements`), recovery schedules (`PUT /v1/customers/{id}/recovery`, `GET /v1/recovery/today`, `/v1/recovery/summary`), insights (`/v1/reports/insights`), payment reminders (worker job + `POST /v1/reminders/run`), campaigns (`/v1/campaigns`, opted-in only, STOP/START via webhook), tasks (`/v1/tasks`), WhatsApp templates `payment_collected`, `order_ready`, `day_closed`, `low_stock`, `payment_reminder` (`docs/WHATSAPP.md`). Desktop screens: Stock in/out, Recovery, Insights, Reminders & marketing. Mobile: Today screen. Migration 14.
@@ -19,7 +20,7 @@
   - FBR integration.
   - Subscription billing.
   - SMS fallback; push notifications.
-  - SQLCipher encryption of the desktop database; OS keyring for tokens.
+  - SQLCipher encryption of the desktop database; OS keyring for tokens (needs a key-storage decision; the only open item from the testing round).
   - Desktop auto-update (needs signing keys).
   - Recovery schedule fields are not stored in the desktop's offline database; the schedule panel is online-only.
 - **Dependabot PRs #3–#9:** untouched; review separately.
