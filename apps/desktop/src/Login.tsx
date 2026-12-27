@@ -1,3 +1,4 @@
+import { L, LANG_CHOICES, setLang, t, useLang } from "./i18n";
 import { FormEvent, useState } from "react";
 import { api, Session } from "./api";
 
@@ -59,32 +60,33 @@ export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         <div className="brand big" id="login-title">
           RetailOS
         </div>
+        <LangSwitch />
         {known ? (
           <div className="who-box">
             <p>
-              Signing in as <strong>{saved?.name ?? phone}</strong>
+              <L>Signing in as</L> <strong>{saved?.name ?? phone}</strong>
               <small>
                 Shop {shopCode} · {phone}
               </small>
             </p>
             <button type="button" className="link" onClick={() => { setKnown(false); setPhone(""); }}>
-              Not you?
+              <L>Not you?</L>
             </button>
           </div>
         ) : (
           <>
             <label>
-              Shop code
+              <L>Shop code</L>
               <input autoFocus required autoComplete="organization" value={shopCode} onChange={(e) => setShopCode(e.target.value)} />
             </label>
             <label>
-              Your phone number
+              <L>Your phone number</L>
               <input required inputMode="tel" autoComplete="username" placeholder="03001234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </label>
           </>
         )}
         <label>
-          Password
+          <L>Password</L>
           <input
             required
             autoFocus={known}
@@ -100,9 +102,23 @@ export function Login({ onLogin }: { onLogin: (s: Session) => void }) {
           </p>
         )}
         <button type="submit" className="big-button" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
+          {busy ? t("Signing in…") : <L>Sign in</L>}
         </button>
       </form>
     </main>
+  );
+}
+
+/** Language choice before signing in, so nobody is stuck in a language they cannot read. */
+function LangSwitch() {
+  const lang = useLang();
+  return (
+    <div className="segmented small lang-switch" role="radiogroup" aria-label="Language / زبان">
+      {LANG_CHOICES.map(([l, label]) => (
+        <button key={l} type="button" role="radio" aria-checked={lang === l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

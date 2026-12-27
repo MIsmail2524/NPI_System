@@ -3,6 +3,7 @@ import { api, Customer, Product } from "./api";
 import { useDialogFocus } from "./fields";
 import { formatPaisa, formatPhone } from "./money";
 import { NavItem, Screen } from "./nav";
+import { t, urdu } from "./i18n";
 
 export type PaletteChoice =
   | { kind: "screen"; screen: Screen }
@@ -18,7 +19,8 @@ export function matchScreens(query: string, items: NavItem[]): NavItem[] {
   if (!words.length) return items;
   return items
     .map((i) => {
-      const hay = `${i.label} ${i.hint} ${i.key ?? ""}`.toLowerCase();
+      // Urdu words find screens too ("فروخت" → New sale).
+      const hay = `${i.label} ${i.hint} ${i.key ?? ""} ${urdu(i.label) ?? ""} ${urdu(i.hint) ?? ""}`.toLowerCase();
       if (!words.every((w) => hay.includes(w))) return null;
       const label = i.label.toLowerCase();
       const score = label.startsWith(words[0]) ? 0 : label.includes(words[0]) ? 1 : 2;
@@ -59,7 +61,7 @@ export function Palette({ items, onChoose, onClose }: { items: NavItem[]; onChoo
 
   const rows = useMemo<Row[]>(() => {
     const screens = matchScreens(query, items).slice(0, query ? 5 : 8);
-    const out: Row[] = screens.map((s) => ({ key: `s-${s.id}`, group: "Go to", title: s.label, detail: s.key ? `${s.hint} · ${s.key}` : s.hint, choice: { kind: "screen", screen: s.id } }));
+    const out: Row[] = screens.map((s) => ({ key: `s-${s.id}`, group: "Go to", title: t(s.label), detail: s.key ? `${t(s.hint)} · ${s.key}` : t(s.hint), choice: { kind: "screen", screen: s.id } }));
     if (!query || "sync send update".includes(query.toLowerCase().trim())) {
       out.push({ key: "sync", group: "Do", title: "Sync now", detail: "Send and fetch changes · F5", choice: { kind: "sync" } });
     }
