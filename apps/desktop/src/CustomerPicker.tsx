@@ -1,3 +1,4 @@
+import { Name } from "./i18n";
 import { useEffect, useState } from "react";
 import { api, Customer } from "./api";
 import { formatPaisa, formatPhone } from "./money";
@@ -90,7 +91,7 @@ export function CustomerPicker({
                 }}
               >
                 <span>
-                  {c.name} <small>{[formatPhone(c.phone), c.area].filter(Boolean).join(" · ")}</small>
+                  <Name en={c.name} ur={c.name_ur} /> <small>{[formatPhone(c.phone), c.area].filter(Boolean).join(" · ")}</small>
                 </span>
                 <span className={c.balance > 0 ? "owes" : ""}>{formatPaisa(c.balance)}</span>
               </button>

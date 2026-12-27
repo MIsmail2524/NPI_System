@@ -29,3 +29,15 @@ describe("language", () => {
     expect(matchScreens("کوٹیشن", items).map((i) => i.id)).toContain("quotes");
   });
 });
+
+describe("Urdu names", () => {
+  it("shows the name for the chosen language", async () => {
+    const { nameText } = await import("./i18n");
+    expect(nameText("Hamza Traders", "حمزہ ٹریڈرز", "en")).toBe("Hamza Traders");
+    expect(nameText("Hamza Traders", "حمزہ ٹریڈرز", "ur")).toBe("حمزہ ٹریڈرز");
+    expect(nameText("Hamza Traders", "حمزہ ٹریڈرز", "both")).toBe("Hamza Traders · حمزہ ٹریڈرز");
+    // No Urdu name: English in every mode.
+    expect(nameText("Usman", null, "ur")).toBe("Usman");
+    expect(nameText("Usman", "  ", "both")).toBe("Usman");
+  });
+});
