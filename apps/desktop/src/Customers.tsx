@@ -66,12 +66,11 @@ export function Customers({ refreshKey, onChanged, openId }: { refreshKey: numbe
           </button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
-        <ul className="list" role="listbox" aria-label="Customers">
+        <ul className="list" aria-label="Customers">
           {rows.map((c) => (
             <li key={c.id}>
               <button
-                role="option"
-                aria-selected={selected === c.id}
+                aria-current={selected === c.id ? "true" : undefined}
                 className={selected === c.id ? "selected" : ""}
                 onClick={() => {
                   setSelected(c.id);

@@ -121,7 +121,7 @@ export function Staff() {
             {shown.map((s) => (
               <tr key={s.id} className={s.active ? "" : "muted-row"}>
                 <td>
-                  <span className="avatar" aria-hidden="true">
+                  <span className="staff-avatar" aria-hidden="true">
                     {s.name.trim().charAt(0).toUpperCase()}
                   </span>
                   {s.name}

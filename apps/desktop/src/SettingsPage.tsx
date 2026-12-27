@@ -242,7 +242,7 @@ export function SettingsPage({ owner = false }: { owner?: boolean }) {
                     <p className="owes">Urdu letters print as “?” on thermal receipts for now; use English letters here.</p>
                   )}
                 </div>
-                <figure className="receipt-paper" aria-label="Receipt preview">
+                <figure className="receipt-paper" aria-label="Receipt preview" tabIndex={0}>
                   <pre>{receiptPreview(settings.receipt_header, settings.receipt_footer, settings.receipt_width).join("\n")}</pre>
                   <figcaption>Preview with a sample bill</figcaption>
                 </figure>
