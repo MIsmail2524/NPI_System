@@ -67,6 +67,20 @@ const online: Record<string, unknown> = {
     { id: "cp1", name: "Eid greeting", template: "festival_greeting", audience: { kind: "all" }, queued: 120, sent: 112, failed: 3, created_at: `${today}T07:00:00Z` },
   ],
   "/v1/tasks": [],
+  "/v1/quotations": [
+    {
+      id: "q1", number: 4, customer_id: null, party_name: "Rashid Builders", party_phone: "03001234567", valid_until: today, note: "Site: Satellite Town, deliver by loader",
+      total: 1_740_000, status: "open", bill_number: null, created_by_name: "Demo Owner", created_at: `${today}T09:00:00Z`,
+      lines: [
+        { product_id: "p1", description: "Door hinge 4 inch", quantity: 24, unit: "pc", unit_price: 15_000, discount: 0, amount: 360_000 },
+        { product_id: null, description: "Cement bag", quantity: 10, unit: "bag", unit_price: 140_000, discount: 20_000, amount: 1_380_000 },
+      ],
+    },
+  ],
+  "/v1/special-orders": [
+    { id: "so1", number: 2, customer_id: "c1", party_name: "Hamza Traders", party_phone: "03011111111", item: "Grohe kitchen mixer, chrome", quantity: 2, unit: "pc", quoted_price: 1_850_000, supplier_id: "s1", supplier_name: "Karachi Hardware Traders", expected_on: today, note: "Advance Rs 5,000 taken", status: "ordered", created_at: `${today}T08:00:00Z`, updated_at: `${today}T08:30:00Z` },
+    { id: "so2", number: 3, customer_id: null, party_name: "Usman Khan", party_phone: "03019998887", item: "Brass door handle set (antique)", quantity: 4, unit: "set", quoted_price: null, supplier_id: null, supplier_name: null, expected_on: null, note: null, status: "requested", created_at: `${today}T10:00:00Z`, updated_at: `${today}T10:00:00Z` },
+  ],
   "/v1/notifications": [
     { id: "n1", event: "order", recipient: "+923215556667", template: "order_received", status: "sent", attempts: 1, last_error: null, created_at: `${today}T11:41:00Z` },
     { id: "n2", event: "payment", recipient: "+923011111111", template: "payment_received", status: "sent", attempts: 1, last_error: null, created_at: `${today}T10:12:00Z` },
