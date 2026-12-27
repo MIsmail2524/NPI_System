@@ -787,3 +787,20 @@ td small.owes { display: block; font-size: 0.75rem; }
 .save-bar.dirty { border-top: 2px solid var(--warn); }
 .save-bar.dirty span { margin-right: auto; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .list li.just-saved > button, .place-list li, .product-form { animation: none; } }
+
+/* Counter: bills on hold, cart count. */
+.held-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 8px 12px; border: 1px dashed var(--warn); border-radius: 12px; background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+.held-title { font-weight: 650; margin-right: 4px; }
+.held-chip { display: grid; text-align: left; gap: 0; min-height: 44px; padding: 4px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); animation: bubbleIn .2s ease-out; }
+.held-chip:hover { border-color: var(--accent); }
+.held-chip small { color: var(--muted); font-size: 0.75rem; }
+.draft-banner.resumed { border-color: var(--ok); }
+.cart-count { margin: 8px 0 4px; color: var(--muted); }
+.cart-count strong { color: var(--fg); font-size: 1.0625rem; }
+
+/* Customer: copy a WhatsApp reminder. */
+.reminder-copy { margin: 8px 0 12px; }
+.reminder-copy summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+.reminder-copy[open] { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #25d366 8%, var(--surface)); }
+.reminder-text { white-space: pre-line; margin: 10px 0; max-width: 460px; }
+@media (prefers-reduced-motion: reduce) { .held-chip { animation: none; } }
