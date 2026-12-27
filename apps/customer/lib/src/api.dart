@@ -33,11 +33,18 @@ String plainError(int status, String code, String? message) {
   if (status >= 500 || m == 'internal error') {
     return 'The shop\'s server has a problem. Try again in a minute.';
   }
-  if (status == 429) return 'Too many tries. Wait a minute and try again.';
-  if (status == 403 && m.isEmpty) return 'You are not allowed to do this.';
-  if (status == 404 && (m.isEmpty || m == 'not found'))
+  if (status == 429) {
+    return 'Too many tries. Wait a minute and try again.';
+  }
+  if (status == 403 && m.isEmpty) {
+    return 'You are not allowed to do this.';
+  }
+  if (status == 404 && (m.isEmpty || m == 'not found')) {
     return 'Not found. It may have been removed.';
-  if (m.isEmpty) return 'Something went wrong ($status). Please try again.';
+  }
+  if (m.isEmpty) {
+    return 'Something went wrong ($status). Please try again.';
+  }
   return m[0].toUpperCase() + m.substring(1);
 }
 
