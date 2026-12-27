@@ -36,6 +36,9 @@ Per shop, in the app: owner sets the **phone number ID** (`PUT /v1/settings/what
 | `day_closed` | Day close is recorded | Recipients for `day_closed` | {{1}} business date, {{2}} counted cash, {{3}} difference, {{4}} closed by |
 | `low_stock` | A sale or stock-out takes an item down to its reorder level | Recipients for `low_stock` | {{1}} item, {{2}} stock left, {{3}} reorder level |
 | `payment_reminder` | Due day of a recovery schedule or installment, then every 3rd day unpaid | The customer's phone | {{1}} customer name, {{2}} amount due, {{3}} due date, {{4}} total balance |
+| `quotation_sent` | Staff press "Send on WhatsApp" on a quotation (once per number) | The quotation's phone | {{1}} name, {{2}} quotation number, {{3}} total, {{4}} valid until |
+| `special_order_ordered` | A special order is ordered from the supplier | The customer's phone | {{1}} name, {{2}} item, {{3}} special order number, {{4}} expected date (or "-") |
+| `special_order_arrived` | A special order arrives at the shop | The customer's phone | {{1}} name, {{2}} item, {{3}} special order number |
 | `login_code` | Customer app sign-in (Phase 6) | The customer | {{1}} one-time code |
 | *(campaign templates)* | Owner/manager sends a campaign | Customers who agreed to marketing | Free; `{name}` in a parameter becomes the customer's name |
 
@@ -52,6 +55,9 @@ Suggested texts:
 - `payment_collected`: "{{4}} collected {{2}} ({{5}}) from {{1}}. Balance now {{3}}."
 - `day_closed`: "Day {{1}} closed by {{4}}. Cash counted {{2}}, difference {{3}}."
 - `low_stock`: "Low stock: {{1}} has {{2}} left (reorder at {{3}})."
+- `quotation_sent`: "Dear {{1}}, here is quotation Q-{{2}} from us: total {{3}}, prices valid until {{4}}. Reply or call to confirm."
+- `special_order_ordered`: "Dear {{1}}, we have ordered {{2}} for you (special order #{{3}}). Expected: {{4}}."
+- `special_order_arrived`: "Dear {{1}}, your {{2}} has arrived (special order #{{3}}). Please collect it from the shop."
 - `payment_reminder`: "Dear {{1}}, {{2}} is due on {{3}}. Your total balance is {{4}}. Reply STOP to stop offers (reminders continue)."
 - `login_code` (Authentication category): "{{1}} is your verification code."
 - Marketing examples (category **Marketing**): `new_arrival` "Dear {{1}}, {{2}} — visit us!", `offer` "Dear {{1}}, {{2}}". Each campaign template needs its own Meta approval.

@@ -155,6 +155,26 @@ pub fn app(state: AppState) -> Router {
             "/notifications/{id}/retry",
             post(routes::notifications::retry),
         )
+        .route(
+            "/quotations",
+            get(routes::quotes::quotations).post(routes::quotes::create_quotation),
+        )
+        .route(
+            "/quotations/{id}/status",
+            post(routes::quotes::set_quotation_status),
+        )
+        .route(
+            "/quotations/{id}/send",
+            post(routes::quotes::send_quotation),
+        )
+        .route(
+            "/special-orders",
+            get(routes::quotes::special_orders).post(routes::quotes::create_special_order),
+        )
+        .route(
+            "/special-orders/{id}/status",
+            post(routes::quotes::set_special_status),
+        )
         .route("/orders", get(routes::notifications::orders))
         .route(
             "/orders/{id}/status",
