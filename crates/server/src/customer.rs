@@ -24,6 +24,9 @@ const SESSION_TTL: Duration = Duration::days(30);
 const MAX_CODE_ATTEMPTS: i32 = 5;
 /// Codes a customer may request per 15 minutes.
 const MAX_CODES: i64 = 3;
+/// And per 24 hours: with 5 tries per code, at most 50 guesses a day at a
+/// 6-digit code, so guessing someone's way in stays out of reach.
+const MAX_CODES_PER_DAY: i64 = 10;
 
 fn code_hash(id: Uuid, code: &str) -> Vec<u8> {
     let mut h = Sha256::new();
@@ -84,13 +87,14 @@ pub async fn request_code(
     let Some(c) = find(&mut tx, &req.shop_code, &req.phone).await? else {
         return Ok(StatusCode::ACCEPTED);
     };
-    let recent: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM customer_codes WHERE customer_id = $1 AND created_at > now() - interval '15 minutes'",
+    let (recent, today): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE created_at > now() - interval '15 minutes'), count(*)
+           FROM customer_codes WHERE customer_id = $1 AND created_at > now() - interval '24 hours'",
     )
     .bind(c.customer_id)
     .fetch_one(&mut *tx)
     .await?;
-    if recent >= MAX_CODES {
+    if recent >= MAX_CODES || today >= MAX_CODES_PER_DAY {
         return Ok(StatusCode::ACCEPTED);
     }
     let n = loop {

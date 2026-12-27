@@ -168,6 +168,35 @@ async fn codes_do_not_leak_and_are_limited(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(codes, 3);
+    // Older codes still count toward a daily cap: move them back past the
+    // 15-minute window, fill the day up to 10, and no more are made.
+    sqlx::query("UPDATE customer_codes SET created_at = now() - interval '1 hour'")
+        .execute(&db)
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        for _ in 0..3 {
+            request_code(&app, CUSTOMER_PHONE).await;
+        }
+        sqlx::query("UPDATE customer_codes SET created_at = now() - interval '1 hour'")
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    let day: i64 = sqlx::query_scalar("SELECT count(*) FROM customer_codes")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(day, 10);
+    assert_eq!(
+        request_code(&app, CUSTOMER_PHONE).await,
+        StatusCode::ACCEPTED
+    );
+    let still: i64 = sqlx::query_scalar("SELECT count(*) FROM customer_codes")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(still, 10);
     // Codes are stored hashed.
     let code = last_code(&db).await;
     let plain: i64 = sqlx::query_scalar("SELECT count(*) FROM customer_codes WHERE position(convert_to($1, 'UTF8') IN code_hash) > 0")
