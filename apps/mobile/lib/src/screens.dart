@@ -12,7 +12,10 @@ import 'sync.dart';
 import 'wire.dart';
 
 String _friendly(Object e) => switch (e) {
-  ApiException(status: 401) => 'Wrong shop code, phone or password.',
+  ApiException(status: 401, code: 'invalid_credentials') =>
+    'Wrong shop code, phone or password.',
+  ApiException(status: 401) =>
+    'You have been signed out. Sign in again; nothing on the phone is lost.',
   ApiException(code: 'device_revoked') =>
     'This phone has been blocked by the owner.',
   NotLoggedIn() => 'Please log in again.',
