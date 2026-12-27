@@ -37,6 +37,8 @@ pub struct SessionDevice {
 #[derive(Deserialize)]
 struct ErrorBody {
     error: String,
+    #[serde(default)]
+    message: Option<String>,
 }
 
 pub struct Api {
@@ -70,12 +72,16 @@ impl Api {
 
     async fn error_from(response: reqwest::Response) -> ClientError {
         let status = response.status().as_u16();
-        let code = response
+        let (code, message) = response
             .json::<ErrorBody>()
             .await
-            .map(|b| b.error)
-            .unwrap_or_else(|_| "unknown".into());
-        ClientError::Server { status, code }
+            .map(|b| (b.error, b.message.filter(|m| !m.trim().is_empty())))
+            .unwrap_or_else(|_| ("unknown".into(), None));
+        ClientError::Server {
+            status,
+            code,
+            message,
+        }
     }
 
     pub async fn login(
