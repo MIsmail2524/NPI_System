@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Appearance, applyAppearance, loadAppearance, TextSize, Theme } from "./appearance";
+import { L, LANG_CHOICES, setLang, useLang } from "./i18n";
 
 const THEMES: [Theme, string][] = [
   ["light", "Light"],
@@ -19,24 +20,37 @@ export function DisplayControls() {
     setA(next);
     applyAppearance(next);
   };
+  const lang = useLang();
   return (
     <div className="display-controls">
       <div>
-        <span className="control-label" id="theme-label">
-          Colours
+        <span className="control-label" id="lang-label">
+          <L>Language</L> / زبان
         </span>
-        <div className="segmented" role="radiogroup" aria-labelledby="theme-label">
-          {THEMES.map(([t, label]) => (
-            <button key={t} type="button" role="radio" aria-checked={a.theme === t} className={a.theme === t ? "on" : ""} onClick={() => set({ ...a, theme: t })}>
-              {t === "light" ? "☀ " : t === "dark" ? "☾ " : ""}
+        <div className="segmented" role="radiogroup" aria-labelledby="lang-label">
+          {LANG_CHOICES.map(([l, label]) => (
+            <button key={l} type="button" role="radio" aria-checked={lang === l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>
               {label}
             </button>
           ))}
         </div>
       </div>
       <div>
+        <span className="control-label" id="theme-label">
+          <L>Colours</L>
+        </span>
+        <div className="segmented" role="radiogroup" aria-labelledby="theme-label">
+          {THEMES.map(([t, label]) => (
+            <button key={t} type="button" role="radio" aria-checked={a.theme === t} className={a.theme === t ? "on" : ""} onClick={() => set({ ...a, theme: t })}>
+              {t === "light" ? "☀ " : t === "dark" ? "☾ " : ""}
+              <L>{label}</L>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
         <span className="control-label" id="size-label">
-          Text size
+          <L>Text size</L>
         </span>
         <div className="segmented" role="radiogroup" aria-labelledby="size-label">
           {SIZES.map(([s, label]) => (
@@ -49,7 +63,7 @@ export function DisplayControls() {
               style={{ fontSize: s === "normal" ? "0.9rem" : s === "large" ? "1.05rem" : "1.2rem" }}
               onClick={() => set({ ...a, text: s })}
             >
-              {label}
+              <L>{label}</L>
             </button>
           ))}
         </div>
