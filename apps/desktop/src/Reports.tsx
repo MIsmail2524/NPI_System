@@ -1,3 +1,4 @@
+import { friendly } from "./toast";
 import { useEffect, useState } from "react";
 import { api, Dashboard, DayReport, Promise_ } from "./api";
 import { formatPaisa } from "./money";
@@ -20,7 +21,7 @@ export function Reports({ refreshKey, initialDate }: { refreshKey: number; initi
 
   useEffect(() => {
     setError(null);
-    api.dayReport(date).then(setDay).catch((e) => setError(String(e)));
+    api.dayReport(date).then(setDay).catch((e) => setError(friendly(e)));
     api.dashboard().then(setDash).catch(() => setDash(null));
     api.promises().then(setPromises).catch(() => setPromises([]));
   }, [date, refreshKey]);

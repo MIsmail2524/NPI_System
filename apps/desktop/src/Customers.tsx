@@ -40,7 +40,7 @@ export function Customers({ refreshKey, onChanged, openId }: { refreshKey: numbe
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.searchCustomers(query).then(setRows).catch((e) => setError(String(e)));
+    api.searchCustomers(query).then(setRows).catch((e) => setError(friendly(e)));
   }, [query, refreshKey]);
 
   return (
@@ -165,7 +165,7 @@ function CustomerForm({ onSaved, onCancel }: { onSaved: (id: string) => void; on
         }),
       );
     } catch (err) {
-      setError(String(err));
+      setError(friendly(err));
     }
   }
 
@@ -435,7 +435,7 @@ function RecoverySchedule({ id }: { id: string }) {
       setPlan(saved);
       setMessage("Saved.");
     } catch (err) {
-      setMessage(String(err));
+      setMessage(friendly(err));
     }
   }
 

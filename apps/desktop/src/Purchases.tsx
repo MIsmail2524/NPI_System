@@ -29,7 +29,7 @@ export function Purchases({ onChanged }: { onChanged: () => void }) {
     api
       .suppliers()
       .then(setSuppliers)
-      .catch((e) => setMessage(String(e)));
+      .catch((e) => setMessage(friendly(e)));
   useEffect(() => {
     void loadSuppliers();
   }, []);

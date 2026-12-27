@@ -1,3 +1,4 @@
+import { friendly } from "./toast";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, MessageLog, Recipient } from "./api";
 import { formatPhone } from "./money";
@@ -99,7 +100,7 @@ export function Messages() {
   }
 
   const load = useCallback(() => {
-    api.online<Recipient[]>("GET", "/v1/notification-recipients").then(setRecipients).catch((e) => setMessage(String(e)));
+    api.online<Recipient[]>("GET", "/v1/notification-recipients").then(setRecipients).catch((e) => setMessage(friendly(e)));
     api.online<MessageLog[]>("GET", "/v1/notifications").then(setLog).catch(() => setLog([]));
   }, []);
   useEffect(load, [load]);
@@ -110,7 +111,7 @@ export function Messages() {
       setMessage(done);
       load();
     } catch (err) {
-      setMessage(String(err));
+      setMessage(friendly(err));
     }
   }
 

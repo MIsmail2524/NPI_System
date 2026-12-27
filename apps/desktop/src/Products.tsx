@@ -96,7 +96,7 @@ export function Products({ refreshKey, onChanged, initialQuery }: { refreshKey: 
   const toast = useToast();
 
   useEffect(() => {
-    api.findProducts(query, category || null).then(setRows).catch((e) => setMessage(String(e)));
+    api.findProducts(query, category || null).then(setRows).catch((e) => setMessage(friendly(e)));
   }, [query, category, refreshKey]);
   useEffect(() => {
     api.productCategories().then(setCategories).catch(() => setCategories([]));
@@ -158,7 +158,7 @@ export function Products({ refreshKey, onChanged, initialQuery }: { refreshKey: 
       setOriginal(null);
       onChanged();
     } catch (err) {
-      setMessage(String(err));
+      setMessage(friendly(err));
     }
   }
 

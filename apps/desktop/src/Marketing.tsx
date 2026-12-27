@@ -1,3 +1,4 @@
+import { friendly } from "./toast";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, Audience, Campaign, Settings, StaffMember, Task } from "./api";
 
@@ -52,7 +53,7 @@ function Reminders({ onMessage }: { onMessage: (m: string) => void }) {
       setSettings(await api.saveSettings(next));
       onMessage("Reminder settings saved.");
     } catch (err) {
-      onMessage(String(err));
+      onMessage(friendly(err));
     }
   }
 
@@ -61,7 +62,7 @@ function Reminders({ onMessage }: { onMessage: (m: string) => void }) {
       const r = await api.online<{ queued: number }>("POST", "/v1/reminders/run");
       onMessage(`${r.queued} payment reminder(s) queued for WhatsApp.`);
     } catch (err) {
-      onMessage(String(err));
+      onMessage(friendly(err));
     }
   }
 
@@ -179,7 +180,7 @@ function Campaigns({ refreshKey, onMessage }: { refreshKey: number; onMessage: (
         load();
       }
     } catch (err) {
-      onMessage(String(err));
+      onMessage(friendly(err));
     }
   }
 
@@ -327,7 +328,7 @@ function Tasks({ refreshKey, onMessage }: { refreshKey: number; onMessage: (m: s
       setTitle("");
       load();
     } catch (err) {
-      onMessage(String(err));
+      onMessage(friendly(err));
     }
   }
 
@@ -336,7 +337,7 @@ function Tasks({ refreshKey, onMessage }: { refreshKey: number; onMessage: (m: s
       await api.online("POST", `/v1/tasks/${t.id}/done`);
       load();
     } catch (err) {
-      onMessage(String(err));
+      onMessage(friendly(err));
     }
   }
 
