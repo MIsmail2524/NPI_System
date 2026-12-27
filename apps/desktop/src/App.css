@@ -804,3 +804,34 @@ td small.owes { display: block; font-size: 0.75rem; }
 .reminder-copy[open] { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #25d366 8%, var(--surface)); }
 .reminder-text { white-space: pre-line; margin: 10px 0; max-width: 460px; }
 @media (prefers-reduced-motion: reduce) { .held-chip { animation: none; } }
+
+/* Quotations: paper-like detail, totals; printing shows only the quotation. */
+.quote-paper h2 { margin-bottom: 4px; }
+.quote-paper tfoot td { border-top: 2px solid var(--border); padding-top: 8px; }
+.quote-form .cart input.short, .special-form input.short { width: 70px; }
+.quote-foot { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: end; margin: 12px 0; }
+@media (max-width: 900px) { .quote-foot { grid-template-columns: 1fr; } }
+.quote-total { margin: 0; font-size: 1.125rem; }
+.quote-total strong { font-size: 1.375rem; }
+tr.has-error td { background: color-mix(in srgb, var(--danger) 6%, transparent); }
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; border: none; color: #000; background: #fff; }
+  .no-print { display: none !important; }
+}
+
+/* Special orders: three columns, one card per order. */
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+@media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
+.board-col { background: color-mix(in srgb, var(--border) 35%, transparent); border-radius: 12px; padding: 10px; min-height: 120px; }
+.board-col h3 { margin: 0 0 8px; font-size: 1rem; display: flex; align-items: center; gap: 6px; }
+.board-card { display: grid; gap: 3px; padding: 10px 12px; margin-bottom: 8px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); animation: bubbleIn .2s ease-out; }
+.board-card.late { border-color: var(--danger); }
+.board-card small { color: var(--muted); }
+.board-card .actions { margin-top: 6px; }
+.board-card .actions button { min-height: 36px; padding: 4px 12px; }
+.special-form { margin: 12px 0; border: 2px solid var(--accent); }
+.wide-field { grid-column: 1 / -1; }
+.plain-list { list-style: none; padding: 0; display: grid; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { .board-card { animation: none; } }

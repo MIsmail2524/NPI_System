@@ -79,7 +79,7 @@
 | 2026-12-19 | Login resolves the shop via SECURITY DEFINER functions; tenants/devices/sessions are RLS-enabled but not FORCE'd so those functions can run before a tenant context exists | migration 4 |
 
 ## Next step
-0. Owner decisions from `docs/research/09-competitor-review.md`: quotations, special orders, cashier shift report, barcode labels, cost method (average or FIFO).
+0. Owner: submit WhatsApp templates `quotation_sent`, `special_order_ordered`, `special_order_arrived` in Meta. Still open from `docs/research/09-competitor-review.md`: cashier shift report, barcode labels, cost method (average or FIFO).
 1. Owner: dry-run the Candela import on the real export (`retailos-server import-candela <shop> D:\CandelaExport\csv`), check totals against Candela's receivables / payables reports, then `--commit`.
 2. Owner: submit the new WhatsApp templates in Meta (list in `docs/WHATSAPP.md`).
 3. Next features: Urdu bitmap receipts, attendance device, Bluetooth printing in the recovery app.

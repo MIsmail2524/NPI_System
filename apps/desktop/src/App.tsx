@@ -16,6 +16,8 @@ import { allItems, HOME, menuFor, Screen, screenForKey } from "./nav";
 import { Palette, PaletteChoice } from "./Palette";
 import { Operations } from "./Operations";
 import { Orders } from "./Orders";
+import { Quotes } from "./Quotes";
+import { SpecialOrders } from "./SpecialOrders";
 import { Products } from "./Products";
 import { Purchases } from "./Purchases";
 import { Recovery } from "./Recovery";
@@ -112,8 +114,10 @@ function App() {
     };
     // Any screen can open a customer or a day's report (see table.tsx).
     const onOpen = (e: Event) => {
-      const d = (e as CustomEvent<{ customer?: string; day?: string }>).detail;
-      if (d.customer) {
+      const d = (e as CustomEvent<{ customer?: string; day?: string; screen?: Screen }>).detail;
+      if (d.screen) {
+        go(d.screen);
+      } else if (d.customer) {
         setFocus((f) => ({ customer: d.customer, n: f.n + 1 }));
         go("customers");
       } else if (d.day) {
@@ -233,6 +237,8 @@ function App() {
           {screen === "sales" && <Sales refreshKey={refreshKey} onChanged={refresh} />}
           {screen === "addRecovery" && <AddRecovery onChanged={refresh} />}
           {screen === "orders" && <Orders refreshKey={refreshKey} />}
+          {screen === "quotes" && <Quotes refreshKey={refreshKey} />}
+          {screen === "special" && <SpecialOrders refreshKey={refreshKey} />}
           {screen === "customers" && <Customers key={`c${focus.n}`} refreshKey={refreshKey} onChanged={refresh} openId={focus.customer} />}
           {screen === "recovery" && <Recovery refreshKey={refreshKey} />}
           {screen === "products" && <Products key={`p${focus.n}`} refreshKey={refreshKey} onChanged={refresh} initialQuery={focus.product} />}

@@ -9,6 +9,8 @@ export type Screen =
   | "sales"
   | "addRecovery"
   | "orders"
+  | "quotes"
+  | "special"
   | "customers"
   | "recovery"
   | "products"
@@ -41,6 +43,8 @@ export const GROUPS: NavGroup[] = [
       { id: "sale", label: "New sale", hint: "Cash, card or udhaar bill", key: "F2", roles: COUNTER },
       { id: "sales", label: "Sales list", hint: "All bills; add payments to unpaid ones", key: "F9", roles: COUNTER },
       { id: "orders", label: "Orders", hint: "Orders from agents, customers and the website", roles: COUNTER },
+      { id: "quotes", label: "Quotations", hint: "Estimates for contractors and builders; bill them later", roles: COUNTER },
+      { id: "special", label: "Special orders", hint: "Items not in stock, ordered from a supplier for a customer", roles: COUNTER },
     ],
   },
   {

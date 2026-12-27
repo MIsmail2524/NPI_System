@@ -3,6 +3,7 @@ pub mod growth;
 pub mod health;
 pub mod history;
 pub mod notifications;
+pub mod quotes;
 pub mod reports;
 pub mod settings;
 pub mod staff;

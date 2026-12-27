@@ -48,6 +48,9 @@ export function useSort<T>(rows: T[], getters: Record<string, Getter<T>>, initia
 export function openCustomer(id: string) {
   window.dispatchEvent(new CustomEvent("retailos:open", { detail: { customer: id } }));
 }
+export function openScreen(screen: string) {
+  window.dispatchEvent(new CustomEvent("retailos:open", { detail: { screen } }));
+}
 export function openDay(date: string) {
   window.dispatchEvent(new CustomEvent("retailos:open", { detail: { day: date } }));
 }
